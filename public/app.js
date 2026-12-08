@@ -3554,7 +3554,8 @@ async function renderSpeechSessions(app) {
 /* ═══════════════════════════════════════════════════════════
    الجزء 5/6 — الجلسة الفردية + الألعاب + ولي الأمر + الخطة الأسبوعية + ملفات الإنجاز
    ═══════════════════════════════════════════════════════════ */
-/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v12: النسخة الكاملة 100%) ─── */
+
+/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v13: النسخة الكاملة النهائية) ─── */
 async function renderSingleSession(app) {
   const sess = state.currentSession;
   if (!sess) {
@@ -3568,16 +3569,21 @@ async function renderSingleSession(app) {
   const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const dayName = sess.date ? (days[new Date(sess.date + 'T00:00:00').getDay()] || '') : '';
 
+  const backTarget = state.role === 'teacher' || state.role === 'admin' ? 'speech-sessions' : 'student-menu';
+
   renderTopbar(app, `${typeInfo.icon} ${typeInfo.name}`, sess.sessionType === 5 ? `قسم: ${sess.vocabCategory}` : `حرف (${letter}) - #${sess.sessionNumber || '?'}`, () => {
-    state.view = state.role === 'teacher' || state.role === 'admin' ? 'speech-sessions' : 'student-menu';
+    state.view = backTarget;
     render();
   });
 
   let letterData = null;
   if (sess.sessionType !== 5) {
     try {
-      if (typeof window.getLetterData === 'function') letterData = await window.getLetterData(letter);
-    } catch (e) { console.warn(e); }
+      if (typeof window.getLetterData === 'function') {
+        letterData = await window.getLetterData(letter);
+      }
+    } catch (e) { console.warn('تعذر جلب بيانات الحرف:', e); }
+
     if (!letterData) {
       letterData = LETTER_DATABASE[letter] || {
         place: 'مخرج الحرف العام',
@@ -3591,6 +3597,10 @@ async function renderSingleSession(app) {
   const currentEval = sess.evaluation || 'none';
   const evalLabels = { 'passed': '✅ اجتاز', 'trained': '🔄 اجتاز بعد تدريب', 'need': '⚠️ يحتاج تدريب', 'unclear': '❌ غير واضح', 'none': '⏳ قيد التقييم' };
   const evalColors = { 'passed': '#2E7D32', 'trained': '#0288D1', 'need': '#F57F17', 'unclear': '#C62828', 'none': '#6B7A99' };
+
+  const recommendations = sess.recommendations || sess.notes || '';
+  const letterDiagnostic = state.currentStudent?.diagnostic?.[letter] || state.diagEval?.[letter] || {};
+  const currentDisorderType = sess.disorderType || letterDiagnostic.disorderType || 'طبيعي';
 
   const infoCard = document.createElement('div');
   infoCard.className = 'card';
@@ -3612,8 +3622,8 @@ async function renderSingleSession(app) {
     <div style="margin-top:12px;">
       <label><strong>📝 التوصيات (اختياري):</strong></label>
       ${state.role === 'teacher' || state.role === 'admin' ?
-        `<textarea id="recommendationsInput" rows="2" style="width:100%;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:'Tajawal';font-size:14px;margin-top:4px;">${sess.recommendations || ''}</textarea>` :
-        `<div style="background:#f9f9f9;padding:8px 12px;border-radius:12px;margin-top:4px;">${sess.recommendations || 'لا توجد توصيات'}</div>`
+        `<textarea id="recommendationsInput" rows="2" style="width:100%;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:'Tajawal';font-size:14px;margin-top:4px;">${recommendations}</textarea>` :
+        `<div style="background:#f9f9f9;padding:8px 12px;border-radius:12px;margin-top:4px;">${recommendations || 'لا توجد توصيات'}</div>`
       }
     </div>
 
@@ -3645,217 +3655,285 @@ async function renderSingleSession(app) {
       </div>
     ` : `<div style="margin-top:12px;background:#F0F7FF;padding:12px;border-radius:16px;font-size:14px;color:#0288D1;">💡 التقييم متاح للمعلم فقط.</div>`}
   `;
-  app.appendChild(infoCard);if (state.role === 'teacher' || state.role === 'admin') {
-  const sendToParentBtn = infoCard.querySelector('#sendToParentBtn');
-  if (sendToParentBtn) {
-    sendToParentBtn.onclick = () => {
-      const studentData = state.currentStudent || {};
-      const recInput = document.getElementById('recommendationsInput');
-      const sessionData = { ...sess, recommendations: (recInput ? recInput.value : '') || sess.recommendations || '', evaluation: sess.evaluation || 'none', successRate: sess.successRate || 0 };
-      if (typeof window.sendSessionToParent === 'function') window.sendSessionToParent(sessionData, studentData);
-      else showToast('⚠️ دالة الإرسال غير متوفرة');
-    };
-  }
+  app.appendChild(infoCard);
 
-  if (typeof window.createAIButton === 'function') {
-    const aiSection = document.createElement('div');
-    aiSection.className = 'card';
-    aiSection.style.cssText = 'background:linear-gradient(135deg, #F3E8FF, #EDE9FE);border:2px solid #7C3AED;text-align:center;margin-top:16px;';
-    aiSection.innerHTML = `<h3 style="color:#6D28D9;margin-bottom:8px;">🤖 أدوات الذكاء الاصطناعي</h3><div id="aiButtonsContainer" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;"></div>`;
-    const container = aiSection.querySelector('#aiButtonsContainer');
-    container.appendChild(window.createAIButton(sess, state.currentStudent || {}));
-    if (window.createHomeworkButton) container.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
-    if (window.createShortStoryButton) container.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
-    app.appendChild(aiSection);
-  }
-
-  let selectedEval = currentEval;
-  let selectedRate = sess.successRate || 0;
-  const evalBtns = infoCard.querySelectorAll('.btn-eval');
-  evalBtns.forEach(btn => {
-    btn.onclick = function() {
-      selectedEval = this.dataset.value;
-      evalBtns.forEach(b => b.style.boxShadow = 'none');
-      this.style.boxShadow = '0 0 0 3px ' + evalColors[selectedEval];
-    };
-  });
-
-  const range = infoCard.querySelector('#successRange');
-  const successValue = infoCard.querySelector('#successValue');
-  if (range && successValue) range.oninput = () => { selectedRate = parseInt(range.value); successValue.textContent = selectedRate + '%'; };
-
-  const saveRateBtn = infoCard.querySelector('#saveRateBtn');
-  if (saveRateBtn) saveRateBtn.onclick = async () => { try { await updateDoc(doc(db, "sessions", sess.id), { successRate: selectedRate }); showToast('تم حفظ نسبة النجاح'); } catch (e) { showToast('خطأ: ' + e.message); } };
-
-  const saveEvalBtn = infoCard.querySelector('#saveEvalBtn');
-  if (saveEvalBtn) saveEvalBtn.onclick = async () => {
-    try {
-      const recInput = infoCard.querySelector('#recommendationsInput');
-      const recText = recInput ? recInput.value : '';
-      await updateDoc(doc(db, "sessions", sess.id), { evaluation: selectedEval, successRate: selectedRate, recommendations: recText });
-      showToast('تم حفظ التقييم والتوصيات');
-      state.currentSession = { ...sess, evaluation: selectedEval, successRate: selectedRate, recommendations: recText };
-      const scrollY = window.scrollY; render(); setTimeout(() => window.scrollTo(0, scrollY), 50);
-      if (sess.sessionType !== 5) checkAndSuggestMastery(sess.studentId, sess.letter);
-    } catch (e) { showToast('خطأ: ' + e.message); }
-  };
-
-  const resetEvalBtn = infoCard.querySelector('#resetEvalBtn');
-  if (resetEvalBtn) resetEvalBtn.onclick = async () => {
-    try {
-      await updateDoc(doc(db, "sessions", sess.id), { evaluation: 'none', successRate: 0, recommendations: '' });
-      showToast('تم إعادة ضبط التقييم');
-      state.currentSession = { ...sess, evaluation: 'none', successRate: 0, recommendations: '' };
-      const scrollY = window.scrollY; render(); setTimeout(() => window.scrollTo(0, scrollY), 50);
-    } catch (e) { showToast('خطأ: ' + e.message); }
-  };
-
-  const goNextBtn = infoCard.querySelector('#goNextBtn');
-  if (goNextBtn) goNextBtn.onclick = async () => {
-    const nextType = sess.sessionType + 1;
-    if (nextType <= 4) {
-      try {
-        const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
-        const snapCount = await getDocs(qCount);
-        await addDoc(collection(db, "sessions"), {
-          studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد',
-          studentEmail: sess.studentEmail || '', letter: sess.letter, sessionType: nextType,
-          sessionNumber: snapCount.size + 1, date: new Date().toISOString().split('T')[0],
-          duration: sess.duration || '30 دقيقة', goal: getDefaultGoal(sess.letter, nextType),
-          tools: sess.tools, method: sess.method, evaluation: 'none', successRate: 0, notes: '', recommendations: '',
-          createdAt: new Date().toISOString()
-        });
-        showToast('تم إنشاء الجلسة التالية'); state.view = 'speech-sessions'; render();
-      } catch (e) { showToast('خطأ: ' + e.message); }
-    } else { showToast('هذه آخر جلسة'); }
-  };
-
-  const deleteBtn = infoCard.querySelector('#deleteSessBtn');
-  if (deleteBtn) deleteBtn.onclick = async () => {
-    if (confirm('هل أنت متأكد من حذف هذه الجلسة؟')) {
-      try { await deleteDoc(doc(db, "sessions", sess.id)); showToast('تم الحذف'); state.view = 'speech-sessions'; render(); }
-      catch (e) { showToast('خطأ: ' + e.message); }
+  if (state.role === 'teacher' || state.role === 'admin') {
+    const sendToParentBtn = infoCard.querySelector('#sendToParentBtn');
+    if (sendToParentBtn) {
+      sendToParentBtn.onclick = () => {
+        const studentData = state.currentStudent || {};
+        const recInput = document.getElementById('recommendationsInput');
+        const sessionData = {
+          ...sess,
+          recommendations: (recInput ? recInput.value : '') || sess.recommendations || '',
+          evaluation: sess.evaluation || 'none',
+          successRate: sess.successRate || 0
+        };
+        if (typeof window.sendSessionToParent === 'function') {
+          window.sendSessionToParent(sessionData, studentData);
+        } else {
+          showToast('⚠️ دالة الإرسال غير متوفرة');
+        }
+      };
     }
-  };
-}
+  }
 
-const trainCard = document.createElement('div');
-trainCard.className = 'card';
-trainCard.style.borderRadius = '24px';
-let content = '';
-const st = sess.sessionType || 1;
+  // ✅ قسم الذكاء الاصطناعي
+  if (state.role === 'teacher' || state.role === 'admin') {
+    if (typeof window.createAIButton === 'function') {
+      const aiSection = document.createElement('div');
+      aiSection.className = 'card';
+      aiSection.style.cssText = 'background:linear-gradient(135deg, #F3E8FF, #EDE9FE);border:2px solid #7C3AED;text-align:center;margin-top:16px;';
+      aiSection.innerHTML = `
+        <h3 style="color:#6D28D9;margin-bottom:8px;">🤖 أدوات الذكاء الاصطناعي</h3>
+        <p style="font-size:13px;color:#555;margin-bottom:12px;">احصل على تحليل ذكي، توصيات، تمارين منزلية، وقصة تعليمية</p>
+        <div id="aiButtonsContainer" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;"></div>
+      `;
+      const buttonsContainer = aiSection.querySelector('#aiButtonsContainer');
+      const aiBtn = window.createAIButton(sess, state.currentStudent || {});
+      buttonsContainer.appendChild(aiBtn);
+      if (typeof window.createHomeworkButton === 'function') {
+        buttonsContainer.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
+      }
+      if (typeof window.createShortStoryButton === 'function') {
+        buttonsContainer.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
+      }
+      app.appendChild(aiSection);
+    }
 
-const recordSection = `
-  <div style="margin:16px 0;">
-    <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
-      <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
-      <div id="beforeContent" style="text-align:center;"><button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
-      <div id="beforePreview" style="margin-top:10px;"></div>
-    </div>
-    <div id="afterSection" style="background:#E8F5E9;border:2px solid #4CAF50;border-radius:16px;padding:14px;display:block;">
-      <h4 style="margin:0 0 8px 0;color:#1B5E20;">🟢 تسجيل بعد التدريب</h4>
-      <div id="afterContent" style="text-align:center;"><button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
-      <div id="afterPreview" style="margin-top:10px;"></div>
-    </div>
-  </div>
-`;
+    let selectedEval = currentEval;
+    let selectedRate = sess.successRate || 0;
 
-if (st === 5) {
-  const category = sess.vocabCategory || 'الأسرة';
-  const words = window.VOCAB_CATEGORIES_DATA ? (window.VOCAB_CATEGORIES_DATA[category] || []) : [];
-  const wordEval = sess.wordsEvaluation || {}; 
-  content = `
-    <div style="text-align:center; padding:10px;">
-      <h3 style="color:var(--mint-deep); margin-bottom:15px;">💡 الثروة اللغوية: ${category}</h3>
-      <div style="display:flex; flex-wrap:wrap; gap:15px; justify-content:center;">
-        ${words.map(word => {
-          const evalStatus = wordEval[word] || 'none';
-          const btnColor = evalStatus === 'correct' ? '#E8F5E9' : (evalStatus === 'wrong' ? '#FFEBEE' : 'white');
-          const borderColor = evalStatus === 'correct' ? '#2E7D32' : (evalStatus === 'wrong' ? '#C62828' : 'var(--line)');
-          return `
-            <div style="background:${btnColor}; border:2px solid ${borderColor}; border-radius:16px; padding:15px; text-align:center; width:140px;">
-              <div style="font-size:20px; font-weight:bold; cursor:pointer; margin-bottom:10px;" onclick="speakText('${word}')">${word} 🔉</div>
-              <div style="margin-bottom:10px;" id="imgBtn_${word}"></div>
-              <div style="display:flex; gap:8px; justify-content:center;">
-                <button class="btn btn-sm" style="background:#E8F5E9; border:1px solid #2E7D32; color:#2E7D32;" onclick="evaluateWord('${word}', 'correct')">✅ صح</button>
-                <button class="btn btn-sm" style="background:#FFEBEE; border:1px solid #C62828; color:#C62828;" onclick="evaluateWord('${word}', 'wrong')">❌ خطأ</button>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </div>
-  `;
-} else if (st === 1) {
-  content = `
-    <div style="text-align:center;padding:20px;">
-      <div style="font-size:80px;font-weight:bold;color:var(--mint-deep);cursor:pointer;padding:20px;background:white;border-radius:30px;display:inline-block;" onclick="speakText('${letter}')">${letter}</div>
-      <p style="font-size:18px;font-weight:bold;margin-top:15px;">🔊 اضغط للاستماع</p>
-      <div style="margin-top:20px;background:#f9f9f9;padding:15px;border-radius:12px;text-align:right;"><p style="font-weight:bold;">📍 مخرج الحرف:</p><p>${letterData.place || 'غير محدد'}</p></div>
-      ${recordSection}
-    </div>
-  `;
-} else if (st === 2) {
-  const vowelKeys = ['fatha', 'damma', 'kasra', 'sukoon'];
-  const vowelLabels = { fatha: 'فتحة', damma: 'ضمة', kasra: 'كسرة', sukoon: 'سكون' };
-  const vowelChars = letterData.vowels || {};
-  content = `
-    <div style="text-align:center;">
-      <h3>📖 الحرف مع الحركات</h3>
-      <div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap;margin:20px 0;">
-        ${vowelKeys.map(v => `
-          <div style="background:white;border-radius:20px;padding:15px 25px;box-shadow:0 2px 8px rgba(0,0,0,0.1);cursor:pointer;" onclick="speakText('${vowelChars[v] || ''}')">
-            <div style="font-size:40px;font-weight:bold;color:var(--mint-deep);">${vowelChars[v] || ''}</div>
-            <div style="margin-top:5px;color:#6B7A99;">${vowelLabels[v]}</div>
-          </div>
-        `).join('')}
-      </div>
-      ${recordSection}
-    </div>
-  `;
-} else if (st === 3) {
-  const positionsData = letterData.words || {};
-  const positions = [
-    { label: 'بداية الكلمة', words: positionsData.start || [] },
-    { label: 'وسط الكلمة', words: positionsData.middle || [] },
-    { label: 'نهاية الكلمة', words: positionsData.end || [] }
-  ];
-  content = `
-    <div>
-      <h3 style="text-align:center;">📝 الحرف في كلمات</h3>
-      ${positions.map(pos => `
-        <div style="margin:15px 0;">
-          <h4 style="color:var(--mint-deep);">${pos.label}</h4>
-          <div style="display:flex;gap:12px;flex-wrap:wrap;">
-            ${pos.words.map(word => `
-              <span class="word-chip" data-word="${word}" style="background:#EAF6F4;padding:8px 16px;border-radius:20px;font-size:18px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:6px;" onclick="speakText('${word}')">${word}</span>
-            `).join('')}
-          </div>
+    const evalBtns = infoCard.querySelectorAll('.btn-eval');
+    evalBtns.forEach(btn => {
+      btn.onclick = function() {
+        selectedEval = this.dataset.value;
+        evalBtns.forEach(b => b.style.boxShadow = 'none');
+        this.style.boxShadow = '0 0 0 3px ' + evalColors[selectedEval];
+      };
+    });
+
+    const range = infoCard.querySelector('#successRange');
+    const successValue = infoCard.querySelector('#successValue');
+    if (range && successValue) {
+      range.oninput = () => {
+        selectedRate = parseInt(range.value);
+        successValue.textContent = selectedRate + '%';
+      };
+    }
+
+    const saveRateBtn = infoCard.querySelector('#saveRateBtn');
+    if (saveRateBtn) saveRateBtn.onclick = async () => {
+      try {
+        await updateDoc(doc(db, "sessions", sess.id), { successRate: selectedRate });
+        showToast('تم حفظ نسبة النجاح');
+      } catch (e) { showToast('خطأ: ' + e.message); }
+    };
+
+    const saveEvalBtn = infoCard.querySelector('#saveEvalBtn');
+    if (saveEvalBtn) saveEvalBtn.onclick = async () => {
+      try {
+        const recInput = infoCard.querySelector('#recommendationsInput');
+        const recText = recInput ? recInput.value : '';
+        await updateDoc(doc(db, "sessions", sess.id), {
+          evaluation: selectedEval,
+          successRate: selectedRate,
+          recommendations: recText
+        });
+        showToast('تم حفظ التقييم والتوصيات');
+        state.currentSession = { ...sess, evaluation: selectedEval, successRate: selectedRate, recommendations: recText };
+        
+        const scrollY = window.scrollY;
+        render();
+        setTimeout(() => window.scrollTo(0, scrollY), 50);
+        
+        if (sess.sessionType !== 5) checkAndSuggestMastery(sess.studentId, sess.letter);
+      } catch (e) { showToast('خطأ: ' + e.message); }
+    };
+
+    const resetEvalBtn = infoCard.querySelector('#resetEvalBtn');
+    if (resetEvalBtn) resetEvalBtn.onclick = async () => {
+      try {
+        await updateDoc(doc(db, "sessions", sess.id), {
+          evaluation: 'none', successRate: 0, recommendations: ''
+        });
+        showToast('تم إعادة ضبط التقييم');
+        state.currentSession = { ...sess, evaluation: 'none', successRate: 0, recommendations: '' };
+        const scrollY = window.scrollY;
+        render();
+        setTimeout(() => window.scrollTo(0, scrollY), 50);
+      } catch (e) { showToast('خطأ: ' + e.message); }
+    };
+
+    const goNextBtn = infoCard.querySelector('#goNextBtn');
+    if (goNextBtn) goNextBtn.onclick = async () => {
+      const nextType = sess.sessionType + 1;
+      if (nextType <= 4) {
+        try {
+          const qCount = query(
+            collection(db, "sessions"),
+            where("studentId", "==", sess.studentId),
+            where("teacherId", "==", state.user.uid)
+          );
+          const snapCount = await getDocs(qCount);
+          await addDoc(collection(db, "sessions"), {
+            studentId: sess.studentId,
+            teacherId: state.user.uid,
+            studentName: sess.studentName || 'غير محدد',
+            studentEmail: sess.studentEmail || '',
+            letter: sess.letter,
+            sessionType: nextType,
+            sessionNumber: snapCount.size + 1,
+            date: new Date().toISOString().split('T')[0],
+            duration: sess.duration || '30 دقيقة',
+            goal: getDefaultGoal(sess.letter, nextType),
+            tools: sess.tools, method: sess.method,
+            evaluation: 'none', successRate: 0, notes: '', recommendations: '',
+            createdAt: new Date().toISOString()
+          });
+          showToast('تم إنشاء الجلسة التالية');
+          state.view = 'speech-sessions';
+          render();
+        } catch (e) { showToast('خطأ: ' + e.message); }
+      } else { showToast('هذه آخر جلسة'); }
+    };
+
+    const deleteBtn = infoCard.querySelector('#deleteSessBtn');
+    if (deleteBtn) deleteBtn.onclick = async () => {
+      if (confirm('هل أنت متأكد من حذف هذه الجلسة؟')) {
+        try {
+          await deleteDoc(doc(db, "sessions", sess.id));
+          showToast('تم الحذف');
+          state.view = 'speech-sessions';
+          render();
+        } catch (e) { showToast('خطأ: ' + e.message); }
+      }
+    };
+  }
+  const trainCard = document.createElement('div');
+  trainCard.className = 'card';
+  trainCard.style.borderRadius = '24px';
+  let content = '';
+  const st = sess.sessionType || 1;
+
+  // ✅ استعادة تسجيل الصوت (قبل وبعد)
+  const recordSection = `
+    <div style="margin:16px 0;">
+      <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
+        <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
+        <div id="beforeContent" style="text-align:center;">
+          <button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 سجل الآن</button>
         </div>
-      `).join('')}
-      ${recordSection}
+        <div id="beforePreview" style="margin-top:10px;"></div>
+      </div>
+      <div id="afterSection" style="background:#E8F5E9;border:2px solid #4CAF50;border-radius:16px;padding:14px;display:block;">
+        <h4 style="margin:0 0 8px 0;color:#1B5E20;">🟢 تسجيل بعد التدريب</h4>
+        <div id="afterContent" style="text-align:center;">
+          <button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 سجل الآن</button>
+        </div>
+        <div id="afterPreview" style="margin-top:10px;"></div>
+      </div>
     </div>
   `;
-} else if (st === 4) {
-  const sentences = letterData.sentences || [];
-  content = `
-    <div>
-      <h3 style="text-align:center;">✍️ الحرف في جمل</h3>
-      <div style="margin:20px 0;">
-        ${sentences.map(sentence => `
-          <div style="background:white;padding:15px;border-radius:12px;margin-bottom:10px;font-size:18px;line-height:1.8;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span style="flex:1;cursor:pointer;" onclick="speakText('${sentence}')">${sentence}</span>
-            <span class="sentence-actions" data-sentence="${sentence}"><button class="speak-btn" onclick="speakText('${sentence}')" style="background:var(--mint);color:white;border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:14px;">🔊</button></span>
+
+  if (st === 5) {
+    const category = sess.vocabCategory || 'الأسرة';
+    const words = window.VOCAB_CATEGORIES_DATA ? (window.VOCAB_CATEGORIES_DATA[category] || []) : [];
+    const wordEval = sess.wordsEvaluation || {}; 
+    content = `
+      <div style="text-align:center; padding:10px;">
+        <h3 style="color:var(--mint-deep); margin-bottom:15px;">💡 الثروة اللغوية: ${category}</h3>
+        <div style="display:flex; flex-wrap:wrap; gap:15px; justify-content:center;">
+          ${words.map(word => {
+            const evalStatus = wordEval[word] || 'none';
+            const btnColor = evalStatus === 'correct' ? '#E8F5E9' : (evalStatus === 'wrong' ? '#FFEBEE' : 'white');
+            const borderColor = evalStatus === 'correct' ? '#2E7D32' : (evalStatus === 'wrong' ? '#C62828' : 'var(--line)');
+            return `
+              <div style="background:${btnColor}; border:2px solid ${borderColor}; border-radius:16px; padding:15px; text-align:center; width:140px;">
+                <div style="font-size:20px; font-weight:bold; cursor:pointer; margin-bottom:10px;" onclick="speakText('${word}')">${word} 🔉</div>
+                <div style="margin-bottom:10px;" id="imgBtn_${word}"></div>
+                <div style="display:flex; gap:8px; justify-content:center;">
+                  <button class="btn btn-sm" style="background:#E8F5E9; border:1px solid #2E7D32; color:#2E7D32;" onclick="evaluateWord('${word}', 'correct')">✅ صح</button>
+                  <button class="btn btn-sm" style="background:#FFEBEE; border:1px solid #C62828; color:#C62828;" onclick="evaluateWord('${word}', 'wrong')">❌ خطأ</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  } else if (st === 1) {
+    content = `
+      <div style="text-align:center;padding:20px;">
+        <div style="font-size:80px;font-weight:bold;color:var(--mint-deep);cursor:pointer;padding:20px;background:white;border-radius:30px;display:inline-block;" onclick="speakText('${letter}')">${letter}</div>
+        <p style="font-size:18px;font-weight:bold;margin-top:15px;">🔊 اضغط للاستماع</p>
+        <div style="margin-top:20px;background:#f9f9f9;padding:15px;border-radius:12px;text-align:right;"><p style="font-weight:bold;">📍 مخرج الحرف:</p><p>${letterData.place || 'غير محدد'}</p></div>
+        ${recordSection}
+      </div>
+    `;
+  } else if (st === 2) {
+    const vowelKeys = ['fatha', 'damma', 'kasra', 'sukoon'];
+    const vowelLabels = { fatha: 'فتحة', damma: 'ضمة', kasra: 'كسرة', sukoon: 'سكون' };
+    const vowelChars = letterData.vowels || {};
+    content = `
+      <div style="text-align:center;">
+        <h3>📖 الحرف مع الحركات</h3>
+        <div style="display:flex;gap:20px;justify-content:center;flex-wrap:wrap;margin:20px 0;">
+          ${vowelKeys.map(v => `
+            <div style="background:white;border-radius:20px;padding:15px 25px;box-shadow:0 2px 8px rgba(0,0,0,0.1);cursor:pointer;" onclick="speakText('${vowelChars[v] || ''}')">
+              <div style="font-size:40px;font-weight:bold;color:var(--mint-deep);">${vowelChars[v] || ''}</div>
+              <div style="margin-top:5px;color:#6B7A99;">${vowelLabels[v]}</div>
+            </div>
+          `).join('')}
+        </div>
+        ${recordSection}
+      </div>
+    `;
+  } else if (st === 3) {
+    const positionsData = letterData.words || {};
+    const positions = [
+      { label: 'بداية الكلمة', words: positionsData.start || [] },
+      { label: 'وسط الكلمة', words: positionsData.middle || [] },
+      { label: 'نهاية الكلمة', words: positionsData.end || [] }
+    ];
+    content = `
+      <div>
+        <h3 style="text-align:center;">📝 الحرف في كلمات</h3>
+        ${positions.map(pos => `
+          <div style="margin:15px 0;">
+            <h4 style="color:var(--mint-deep);">${pos.label}</h4>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              ${pos.words.map(word => `
+                <span class="word-chip" data-word="${word}" style="background:#EAF6F4;padding:8px 16px;border-radius:20px;font-size:18px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:6px;" onclick="speakText('${word}')">${word}</span>
+              `).join('')}
+            </div>
           </div>
         `).join('')}
+        ${recordSection}
       </div>
-      ${recordSection}
-    </div>
-  `;
-}
+    `;
+  } else if (st === 4) {
+    const sentences = letterData.sentences || [];
+    content = `
+      <div>
+        <h3 style="text-align:center;">✍️ الحرف في جمل</h3>
+        <div style="margin:20px 0;">
+          ${sentences.map(sentence => `
+            <div style="background:white;padding:15px;border-radius:12px;margin-bottom:10px;font-size:18px;line-height:1.8;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span style="flex:1;cursor:pointer;" onclick="speakText('${sentence}')">${sentence}</span>
+              <span class="sentence-actions" data-sentence="${sentence}"><button class="speak-btn" onclick="speakText('${sentence}')" style="background:var(--mint);color:white;border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:14px;">🔊</button></span>
+            </div>
+          `).join('')}
+        </div>
+        ${recordSection}
+      </div>
+    `;
+  }
 
-trainCard.innerHTML = content;
-app.appendChild(trainCard);  // ✅ إضافة أزرار الصور
+  trainCard.innerHTML = content;
+  app.appendChild(trainCard);
+
+  // ✅ إضافة أزرار الصور
   if (typeof window.createImageButton === 'function') {
     trainCard.querySelectorAll('.word-chip').forEach(chip => {
       const word = chip.dataset.word;
@@ -3878,7 +3956,7 @@ app.appendChild(trainCard);  // ✅ إضافة أزرار الصور
     }
   }
 
-  // ✅ إضافة قسم توليد الحروف
+  // ✅ إضافة قسم توليد الحروف (مع التصحيح النهائي لتحديث الصفحة)
   if (state.role === 'teacher' || state.role === 'admin') {
     if (st !== 5) {
       const generateLetterSection = document.createElement('div');
@@ -3890,7 +3968,10 @@ app.appendChild(trainCard);  // ✅ إضافة أزرار الصور
       `;
       const genContainer = generateLetterSection.querySelector('#generateLetterContainer');
       if (typeof window.createGenerateLetterButton === 'function') {
-        genContainer.appendChild(window.createGenerateLetterButton(letter, () => { setTimeout(() => { render(); }, 1000); }));
+        // ✅ التصحيح: استخدام render() للتأكد من تحديث الصفحة وعرض الكلمات
+        genContainer.appendChild(window.createGenerateLetterButton(letter, () => { 
+          setTimeout(() => { render(); }, 1000); 
+        }));
       }
       app.appendChild(generateLetterSection);
     }
@@ -3943,8 +4024,6 @@ app.appendChild(trainCard);  // ✅ إضافة أزرار الصور
   }
 }
 /* ─── [END SEC-42] ─── */
-
-
 
 
 
