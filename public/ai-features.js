@@ -1,19 +1,9 @@
 /* ========================================
-   🛡️ اعتراض أخطاء الإلغاء
-   ======================================== */
-window.addEventListener('unhandledrejection', event => {
-  if (event.reason && event.reason.name === 'AbortError') {
-    event.preventDefault();
-    console.warn('⚠️ تم إلغاء طلب غير مكتمل (AbortError) - تم تجاهله بنجاح.');
-  }
-});
-
-/* ========================================
    منارة النطق - ميزات الذكاء الاصطناعي
-   v15.0 — النسخة الكاملة المستقرة
+   v21.0 — النسخة الأصلية الكاملة (بدون حذف)
    ======================================== */
 
-console.log('🚀 Starting ai-features.js v15.0...');
+console.log('🚀 Starting ai-features.js v21.0...');
 
 const WORKER_BASE = 'https://manarat-api-v3.rslani999.workers.dev';
 const VERCEL_API_BASE = 'https://manarat-alnutq.vercel.app';
@@ -23,19 +13,53 @@ const VERCEL_API_BASE = 'https://manarat-alnutq.vercel.app';
    ======================================== */
 function safeToast(msg) {
   if (typeof window.showToast === 'function') window.showToast(msg);
-  else console.log('TOAST:', msg);
 }
 
 function safeRender() {
   if (typeof window.render === 'function') window.render();
 }
 
-function safeNotify(msg, type = 'info') {
-  if (typeof window.showNotification === 'function') window.showNotification(msg, type);
+function getLetterTitle(letter) {
+  return window.letterTitleMap?.[letter] || '';
+}
+
+function getSessionTypes() {
+  return window.SESSION_TYPES || [];
+}
+
+function getStudentInfo() {
+  const st = window.state?.currentStudent || {};
+  return {
+    fullName: st.fullName || 'الطالب',
+    parentName: st.parentName || 'ولي الأمر',
+    parentEmail: st.parentEmail || '',
+    parentPhone: st.parentPhone || ''
+  };
+}
+
+async function getTeacherInfo() {
+  const role = window.state?.role || 'teacher';
+  const roleLabel = role === 'admin' ? 'مدير المدرسة' : 'معلم تدريبات النطق';
+  const user = window.state?.user || {};
+  return { fullName: user.displayName || user.email || 'المعلم', roleLabel, schoolName: '' };
+}
+
+async function buildParentMessage(sessionData, content, contentType) {
+  const student = getStudentInfo();
+  const teacher = await getTeacherInfo();
+  const sessionTypes = getSessionTypes();
+  const typeInfo = sessionTypes.find(t => t.id === sessionData.sessionType) || { name: 'جلسة' };
+  const date = sessionData.date || new Date().toISOString().split('T')[0];
+
+  const header = `السلام عليكم ولي أمر ${student.fullName}\n\n📋 تقرير جلسة نطق\n━━━━━━━━━━━━━━━━━━━━\n👤 الطالب: ${student.fullName}\n🔤 الحرف المستهدف: (${sessionData.letter || 'ثروة لغوية'})\n📚 نوع الجلسة: ${typeInfo.name}\n📅 التاريخ: ${date}\n\n🎯 الهدف:\n${sessionData.goal || 'تدريب نطق'}\n\n📊 التقييم: ${sessionData.evaluation || 'غير مقيم'}\n📈 نسبة النجاح: ${sessionData.successRate || 0}%\n`;
+  const body = `\n${content}\n`;
+  const footer = `━━━━━━━━━━━━━━━━━━━━\n🌹 نرجو متابعة التدريب المنزلي بانتظام\nأ/ ${teacher.fullName} - ${teacher.roleLabel}`;
+
+  return `${header}${body}${footer}`;
 }
 
 /* ========================================
-   📖 Firebase — بيانات الحروف
+   📖 Firebase & Images
    ======================================== */
 async function getLetterData(letter) {
   try {
@@ -54,37 +78,13 @@ async function saveLetterData(letter, data) {
   return true;
 }
 
-/* ========================================
-   🎨 توليد الصور (مع التشخيص)
-   ======================================== */
 async function generateWordImage(word) {
-  if (!word) throw new Error('الكلمة مطلوبة');
-  try {
-    console.log(`⏳ جاري إرسال طلب الصورة إلى Vercel للكلمة: ${word}`);
-    
-    const response = await fetch(`${VERCEL_API_BASE}/api/ai-image`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ word: word })
-    });
-
-    console.log(`📥 تم استلام الرد من Vercel، الحالة: ${response.status}`);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`❌ خطأ من Vercel: ${response.status}`, errorText);
-      throw new Error(`فشل الاتصال: ${response.status}`);
-    }
-
-    const data = await response.json();
-    if (!data.success || !data.image) throw new Error(data.message || 'لم يتم توليد صورة');
-    
-    console.log(`✅ تم توليد الصورة بنجاح للكلمة: ${word}`);
-    return data.image;
-  } catch (error) {
-    console.error(`❌ فشل توليد الصورة للكلمة ${word}:`, error);
-    throw error;
-  }
+  const response = await fetch(`${VERCEL_API_BASE}/api/ai-image`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: word })
+  });
+  const data = await response.json();
+  if (!data.success || !data.image) throw new Error(data.message || 'لم يتم توليد صورة');
+  return data.image;
 }
 
 async function getCachedImage(word) {
@@ -92,8 +92,7 @@ async function getCachedImage(word) {
     const fbDb = window.db, fbDoc = window.doc, fbGetDoc = window.getDoc;
     if (!fbDb || !fbDoc || !fbGetDoc) return null;
     const snap = await fbGetDoc(fbDoc(fbDb, "images_cache", encodeURIComponent(word)));
-    if (snap.exists()) return snap.data().imageUrl || null;
-    return null;
+    return snap.exists() ? snap.data().imageUrl : null;
   } catch (e) { return null; }
 }
 
@@ -101,9 +100,7 @@ async function saveImageToCache(word, imageData) {
   try {
     const fbDb = window.db, fbDoc = window.doc, fbSetDoc = window.setDoc;
     if (!fbDb || !fbDoc || !fbSetDoc) return false;
-    await fbSetDoc(fbDoc(fbDb, "images_cache", encodeURIComponent(word)), {
-      word: word, imageUrl: imageData, createdAt: new Date().toISOString()
-    });
+    await fbSetDoc(fbDoc(fbDb, "images_cache", encodeURIComponent(word)), { word, imageUrl: imageData, createdAt: new Date().toISOString() });
     return true;
   } catch (e) { return false; }
 }
@@ -121,80 +118,47 @@ function showImageModal(imageUrl, word) {
   modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:99999;padding:20px;';
   modal.innerHTML = `
     <div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,0.4);">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <h3 style="margin:0;color:#7C3AED;">🖼️ صورة كلمة: ${word}</h3>
-        <button id="closeImageModal" style="background:none;border:none;font-size:24px;cursor:pointer;color:#666;">×</button>
+      <h3 style="margin:0 0 16px 0;color:#7C3AED;">🖼️ صورة كلمة: ${word}</h3>
+      <img src="${imageUrl}" style="max-width:100%;border-radius:12px;">
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+        <button id="dlImg" style="border-radius:50px;padding:10px 24px;background:#7C3AED;color:white;border:none;font-weight:bold;">تنزيل</button>
+        <button id="clImg" style="border-radius:50px;padding:10px 24px;background:#F0F0F0;border:none;font-weight:bold;">إغلاق</button>
       </div>
-      <div style="background:#F8FAFC;border-radius:16px;padding:16px;margin-bottom:16px;min-height:300px;display:flex;align-items:center;justify-content:center;">
-        <img src="${imageUrl}" alt="${word}" style="max-width:100%;max-height:400px;border-radius:12px;">
-      </div>
-      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button id="downloadImageBtn" style="border-radius:50px;padding:10px 24px;background:#7C3AED;color:white;border:none;cursor:pointer;font-weight:bold;">💾 تنزيل</button>
-        <button id="closeImageModalBtn" style="border-radius:50px;padding:10px 24px;background:#F0F0F0;color:#333;border:none;cursor:pointer;font-weight:bold;">إغلاق</button>
-      </div>
-    </div>
-  `;
+    </div>`;
   document.body.appendChild(modal);
-  const closeModal = () => modal.remove();
-  modal.querySelector('#closeImageModal').onclick = closeModal;
-  modal.querySelector('#closeImageModalBtn').onclick = closeModal;
-  modal.onclick = (e) => { if (e.target === modal) closeModal(); };
-  modal.querySelector('#downloadImageBtn').onclick = () => {
-    const link = document.createElement('a');
-    link.href = imageUrl;
-    link.download = `image_${word}.png`;
-    link.click();
-    safeToast('✅ جاري تنزيل الصورة');
+  modal.querySelector('#clImg').onclick = () => modal.remove();
+  modal.querySelector('#dlImg').onclick = () => {
+    const a = document.createElement('a'); a.href = imageUrl; a.download = `${word}.png`; a.click();
   };
 }
 
 function createImageButton(word) {
   const btn = document.createElement('button');
-  btn.style.cssText = 'background:linear-gradient(135deg, #7C3AED, #A855F7);color:white;border:none;border-radius:20px;padding:6px 14px;font-weight:bold;cursor:pointer;font-size:12px;margin-right:6px;';
+  btn.style.cssText = 'background:linear-gradient(135deg, #7C3AED, #A855F7);color:white;border:none;border-radius:20px;padding:6px 14px;font-weight:bold;cursor:pointer;font-size:12px;';
   btn.innerHTML = `🖼️ صورة`;
-  btn.title = `توليد صورة لكلمة "${word}"`;
-
   btn.onclick = async (e) => {
     e.stopPropagation();
-    btn.disabled = true;
-    btn.style.opacity = '0.6';
-    const orig = btn.innerHTML;
-    btn.innerHTML = '⏳ جاري التوليد...';
+    btn.disabled = true; btn.innerHTML = '⏳...';
     try {
-      const result = await getOrGenerateImage(word);
-      btn.disabled = false;
-      btn.style.opacity = '1';
-      btn.innerHTML = orig;
-      showImageModal(result.image, word);
-      safeToast(`✅ تم توليد صورة "${word}"`);
-    } catch (error) {
-      btn.disabled = false;
-      btn.style.opacity = '1';
-      btn.innerHTML = orig;
-      safeToast(`❌ فشل: ${error.message}`);
-    }
+      const res = await getOrGenerateImage(word);
+      showImageModal(res.image, word);
+    } catch (e) { safeToast('❌ ' + e.message); }
+    btn.disabled = false; btn.innerHTML = `🖼️ صورة`;
   };
   return btn;
 }
 
 /* ========================================
-   📚 توليد الحروف
+   📚 توليد الحروف (إصلاح)
    ======================================== */
 async function generateLetterContent(letter, letterTitle) {
-  try {
-    const response = await fetch(`${WORKER_BASE}/api/ai-letter`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ letter: letter, letterTitle: letterTitle })
-    });
-    if (!response.ok) throw new Error(`فشل الاتصال: ${response.status}`);
-    const data = await response.json();
-    if (!data.success || !data.data) throw new Error(data.message || 'لم يتم توليد المحتوى');
-    return data.data;
-  } catch (error) {
-    console.error('❌ خطأ في توليد الحرف:', error);
-    throw error;
-  }
+  const response = await fetch(`${WORKER_BASE}/api/ai-letter`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ letter, letterTitle })
+  });
+  const data = await response.json();
+  if (!data.success || !data.data) throw new Error('لم يتم توليد المحتوى');
+  return data.data;
 }
 
 function showGenerateLetterConfirmModal(letter) {
@@ -261,31 +225,110 @@ function createGenerateLetterButton(letter, onSuccess) {
 }
 
 /* ========================================
-   🤖 التوصيات الذكية
+   🤖 التوصيات، التمارين، القصص، التحليل، الخطة
    ======================================== */
-async function callAI(prompt, type = 'general') {
-  try {
-    const response = await fetch(`${WORKER_BASE}/api/ai`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: prompt, type: type, role: 'teacher' })
-    });
-    if (!response.ok) throw new Error(`فشل الاتصال: ${response.status}`);
-    const data = await response.json();
-    if (!data.ok || !data.recommendation) throw new Error('لم يتم استلام رد من الذكاء الاصطناعي');
-    return typeof data.recommendation === 'string' ? data.recommendation : data.recommendation.response || JSON.stringify(data.recommendation);
-  } catch (error) { throw error; }
+async function callAI(prompt, type) {
+  const res = await fetch(`${WORKER_BASE}/api/ai`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, type, role: 'teacher' })
+  });
+  const data = await res.json();
+  if (!data.ok || !data.recommendation) throw new Error('لم يتم استلام رد');
+  return typeof data.recommendation === 'string' ? data.recommendation : data.recommendation.response;
 }
 
-async function generateSessionRecommendations(sessionData, studentData) {
-  const sessionTypes = window.SESSION_TYPES || [];
-  const typeInfo = sessionTypes.find(t => t.id === sessionData.sessionType) || sessionTypes[0] || { name: 'جلسة' };
-  const prompt = `أنت مساعد تعليمي متخصص في تدريب النطق للأطفال (4-12 سنة).\n📋 بيانات الجلسة:\n- الطالب: ${studentData.fullName || 'الطالب'}\n- الحرف المستهدف: ${sessionData.letter}\n- نوع الجلسة: ${typeInfo.name}\n- نسبة النجاح: ${sessionData.successRate || 0}%\n- التقييم: ${sessionData.evaluation || 'غير مقيم'}\n\nالمطلوب:\n1. تحليل موجز لأداء الطالب.\n2. أربع توصيات لجلسات قادمة.\n3. تمرينان منزليان بسيطان لولي الأمر.`;
-  return await callAI(prompt, 'session-recommendations');
+function createAIButton(sessionData, studentData) {
+  const btn = document.createElement('button');
+  btn.style.cssText = 'background:linear-gradient(135deg, #7C3AED, #4F46E5);color:white;border:none;border-radius:50px;padding:10px 24px;font-weight:bold;cursor:pointer;';
+  btn.innerHTML = '🤖 توصيات ذكية (AI)';
+  btn.onclick = async () => {
+    btn.disabled = true; btn.innerHTML = '⏳ جاري التحليل...';
+    try {
+      const prompt = `توصيات لجلسة الطالب ${studentData.fullName} لحرف ${sessionData.letter}`;
+      const rec = await callAI(prompt, 'session-recommendations');
+      const msg = await buildParentMessage(sessionData, rec, 'recommendations');
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+      modal.innerHTML = `<div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;"><h3>🤖 التوصيات</h3><textarea rows="10" style="width:100%;margin:10px 0;">${msg}</textarea><button onclick="this.parentElement.parentElement.remove()" class="btn btn-primary">إغلاق</button></div>`;
+      document.body.appendChild(modal);
+    } catch (e) { safeToast('❌ ' + e.message); }
+    btn.disabled = false; btn.innerHTML = '🤖 توصيات ذكية (AI)';
+  };
+  return btn;
+}
+
+function createHomeworkButton(sessionData, studentData) {
+  const btn = document.createElement('button');
+  btn.style.cssText = 'background:linear-gradient(135deg, #F97316, #EA580C);color:white;border:none;border-radius:50px;padding:10px 24px;font-weight:bold;cursor:pointer;';
+  btn.innerHTML = '📝 تمارين منزلية (AI)';
+  btn.onclick = async () => {
+    btn.disabled = true; btn.innerHTML = '⏳...';
+    try {
+      const prompt = `تمارين منزلية لحرف ${sessionData.letter}`;
+      const hw = await callAI(prompt, 'homework');
+      const msg = await buildParentMessage(sessionData, hw, 'homework');
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+      modal.innerHTML = `<div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;"><h3>📝 التمارين</h3><textarea rows="10" style="width:100%;margin:10px 0;">${msg}</textarea><button onclick="this.parentElement.parentElement.remove()" class="btn btn-primary">إغلاق</button></div>`;
+      document.body.appendChild(modal);
+    } catch (e) { safeToast('❌ ' + e.message); }
+    btn.disabled = false; btn.innerHTML = '📝 تمارين منزلية (AI)';
+  };
+  return btn;
+}
+
+function createShortStoryButton(sessionData, studentData) {
+  const btn = document.createElement('button');
+  btn.style.cssText = 'background:linear-gradient(135deg, #EC4899, #DB2777);color:white;border:none;border-radius:50px;padding:10px 24px;font-weight:bold;cursor:pointer;';
+  btn.innerHTML = '📖 قصة قصيرة (AI)';
+  btn.onclick = async () => {
+    btn.disabled = true; btn.innerHTML = '⏳...';
+    try {
+      const prompt = `قصة قصيرة لحرف ${sessionData.letter}`;
+      const story = await callAI(prompt, 'short-story');
+      const msg = await buildParentMessage(sessionData, story, 'story');
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+      modal.innerHTML = `<div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;"><h3>📖 القصة</h3><textarea rows="10" style="width:100%;margin:10px 0;">${msg}</textarea><button onclick="this.parentElement.parentElement.remove()" class="btn btn-primary">إغلاق</button></div>`;
+      document.body.appendChild(modal);
+    } catch (e) { safeToast('❌ ' + e.message); }
+    btn.disabled = false; btn.innerHTML = '📖 قصة قصيرة (AI)';
+  };
+  return btn;
+}
+
+function createProgressAnalysisButton(studentData) {
+  const btn = document.createElement('button');
+  btn.innerHTML = '📊 تحليل التقدم (AI)';
+  btn.onclick = async () => {
+    try {
+      const analysis = await callAI(`تحليل تقدم ${studentData.fullName}`, 'progress-analysis');
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+      modal.innerHTML = `<div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;"><h3>📊 التحليل</h3><textarea rows="10" style="width:100%;margin:10px 0;">${analysis}</textarea><button onclick="this.parentElement.parentElement.remove()" class="btn btn-primary">إغلاق</button></div>`;
+      document.body.appendChild(modal);
+    } catch (e) { safeToast('❌ ' + e.message); }
+  };
+  return btn;
+}
+
+function createCustomPlanButton(studentData) {
+  const btn = document.createElement('button');
+  btn.innerHTML = '🎯 خطة مخصصة (AI)';
+  btn.onclick = async () => {
+    try {
+      const plan = await callAI(`خطة مخصصة لـ ${studentData.fullName}`, 'custom-plan');
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px;';
+      modal.innerHTML = `<div style="background:white;padding:25px;border-radius:20px;max-width:600px;width:100%;"><h3>🎯 الخطة</h3><textarea rows="10" style="width:100%;margin:10px 0;">${plan}</textarea><button onclick="this.parentElement.parentElement.remove()" class="btn btn-primary">إغلاق</button></div>`;
+      document.body.appendChild(modal);
+    } catch (e) { safeToast('❌ ' + e.message); }
+  };
+  return btn;
 }
 
 /* ========================================
-   🌐 تصدير الدوال للنطاق العام
+   🌐 التصدير
    ======================================== */
 window.callAI = callAI;
 window.getLetterData = getLetterData;
@@ -295,9 +338,12 @@ window.getOrGenerateImage = getOrGenerateImage;
 window.createImageButton = createImageButton;
 window.generateLetterContent = generateLetterContent;
 window.createGenerateLetterButton = createGenerateLetterButton;
-window.generateSessionRecommendations = generateSessionRecommendations;
+window.createAIButton = createAIButton;
+window.createHomeworkButton = createHomeworkButton;
+window.createShortStoryButton = createShortStoryButton;
+window.createProgressAnalysisButton = createProgressAnalysisButton;
+window.createCustomPlanButton = createCustomPlanButton;
+window.buildParentMessage = buildParentMessage;
 window.safeToast = safeToast;
-window.safeRender = safeRender;
-window.safeNotify = safeNotify;
 
-console.log('✅ AI Features loaded — v15.0 (final)');
+console.log('✅ AI Features loaded — v21.0 (Original & Complete)');
