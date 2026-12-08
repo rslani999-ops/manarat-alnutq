@@ -3554,7 +3554,7 @@ async function renderSpeechSessions(app) {
 /* ═══════════════════════════════════════════════════════════
    الجزء 5/6 — الجلسة الفردية + الألعاب + ولي الأمر + الخطة الأسبوعية + ملفات الإنجاز
    ═══════════════════════════════════════════════════════════ */
-/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v9: النسخة الكاملة النهائية) ─── */
+/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v15: الإصلاح النهائي للبيانات الفارغة) ─── */
 async function renderSingleSession(app) {
   const sess = state.currentSession;
   if (!sess) {
@@ -3564,11 +3564,9 @@ async function renderSingleSession(app) {
 
   const typeInfo = SESSION_TYPES.find(t => t.id === sess.sessionType) || (sess.sessionType === 5 ? {icon: '💡', name: 'ثروة لغوية'} : SESSION_TYPES[0]);
   const letter = sess.letter || '';
-  const userName = state.user ? (state.user.displayName || state.user.email) : null;
-  const teacherName = userName || sess.teacherName || 'المعلم';
+  const teacherName = state.user?.displayName || state.user?.email || 'المعلم';
   const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const dayName = sess.date ? (days[new Date(sess.date + 'T00:00:00').getDay()] || '') : '';
-
   const backTarget = state.role === 'teacher' || state.role === 'admin' ? 'speech-sessions' : 'student-menu';
 
   renderTopbar(app, `${typeInfo.icon} ${typeInfo.name}`, sess.sessionType === 5 ? `قسم: ${sess.vocabCategory}` : `حرف (${letter}) - #${sess.sessionNumber || '?'}`, () => {
@@ -3582,7 +3580,7 @@ async function renderSingleSession(app) {
       if (typeof window.getLetterData === 'function') {
         letterData = await window.getLetterData(letter);
       }
-    } catch (e) { console.warn('تعذر جلب بيانات الحرف:', e); }
+    } catch (e) { console.warn(e); }
 
     if (!letterData) {
       letterData = LETTER_DATABASE[letter] || {
@@ -3597,7 +3595,6 @@ async function renderSingleSession(app) {
   const currentEval = sess.evaluation || 'none';
   const evalLabels = { 'passed': '✅ اجتاز', 'trained': '🔄 اجتاز بعد تدريب', 'need': '⚠️ يحتاج تدريب', 'unclear': '❌ غير واضح', 'none': '⏳ قيد التقييم' };
   const evalColors = { 'passed': '#2E7D32', 'trained': '#0288D1', 'need': '#F57F17', 'unclear': '#C62828', 'none': '#6B7A99' };
-
   const recommendations = sess.recommendations || sess.notes || '';
   const letterDiagnostic = state.currentStudent?.diagnostic?.[letter] || state.diagEval?.[letter] || {};
   const currentDisorderType = sess.disorderType || letterDiagnostic.disorderType || 'طبيعي';
@@ -3663,42 +3660,26 @@ async function renderSingleSession(app) {
       sendToParentBtn.onclick = () => {
         const studentData = state.currentStudent || {};
         const recInput = document.getElementById('recommendationsInput');
-        const sessionData = {
-          ...sess,
-          recommendations: (recInput ? recInput.value : '') || sess.recommendations || '',
-          evaluation: sess.evaluation || 'none',
-          successRate: sess.successRate || 0
-        };
-        if (typeof window.sendSessionToParent === 'function') {
-          window.sendSessionToParent(sessionData, studentData);
-        } else {
-          showToast('⚠️ دالة الإرسال غير متوفرة');
-        }
+        const sessionData = { ...sess, recommendations: (recInput ? recInput.value : '') || sess.recommendations || '', evaluation: sess.evaluation || 'none', successRate: sess.successRate || 0 };
+        if (typeof window.sendSessionToParent === 'function') window.sendSessionToParent(sessionData, studentData);
+        else showToast('⚠️ دالة الإرسال غير متوفرة');
       };
     }
-  }
 
-  // ✅ قسم الذكاء الاصطناعي (التوصيات، التمارين، القصص)
-  if (state.role === 'teacher' || state.role === 'admin') {
     if (typeof window.createAIButton === 'function') {
       const aiSection = document.createElement('div');
       aiSection.className = 'card';
       aiSection.style.cssText = 'background:linear-gradient(135deg, #F3E8FF, #EDE9FE);border:2px solid #7C3AED;text-align:center;margin-top:16px;';
-      aiSection.innerHTML = `
-        <h3 style="color:#6D28D9;margin-bottom:8px;">🤖 أدوات الذكاء الاصطناعي</h3>
-        <p style="font-size:13px;color:#555;margin-bottom:12px;">احصل على تحليل ذكي، توصيات، تمارين منزلية، وقصة تعليمية</p>
-        <div id="aiButtonsContainer" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;"></div>
-      `;
-      const buttonsContainer = aiSection.querySelector('#aiButtonsContainer');
-      buttonsContainer.appendChild(window.createAIButton(sess, state.currentStudent || {}));
-      if (window.createHomeworkButton) buttonsContainer.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
-      if (window.createShortStoryButton) buttonsContainer.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
+      aiSection.innerHTML = `<h3 style="color:#6D28D9;margin-bottom:8px;">🤖 أدوات الذكاء الاصطناعي</h3><div id="aiButtonsContainer" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;"></div>`;
+      const container = aiSection.querySelector('#aiButtonsContainer');
+      container.appendChild(window.createAIButton(sess, state.currentStudent || {}));
+      if (window.createHomeworkButton) container.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
+      if (window.createShortStoryButton) container.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
       app.appendChild(aiSection);
     }
 
     let selectedEval = currentEval;
     let selectedRate = sess.successRate || 0;
-
     const evalBtns = infoCard.querySelectorAll('.btn-eval');
     evalBtns.forEach(btn => {
       btn.onclick = function() {
@@ -3710,29 +3691,17 @@ async function renderSingleSession(app) {
 
     const range = infoCard.querySelector('#successRange');
     const successValue = infoCard.querySelector('#successValue');
-    if (range && successValue) {
-      range.oninput = () => {
-        selectedRate = parseInt(range.value);
-        successValue.textContent = selectedRate + '%';
-      };
-    }
+    if (range && successValue) range.oninput = () => { selectedRate = parseInt(range.value); successValue.textContent = selectedRate + '%'; };
 
     const saveRateBtn = infoCard.querySelector('#saveRateBtn');
-    if (saveRateBtn) saveRateBtn.onclick = async () => {
-      try {
-        await updateDoc(doc(db, "sessions", sess.id), { successRate: selectedRate });
-        showToast('تم حفظ نسبة النجاح');
-      } catch (e) { showToast('خطأ: ' + e.message); }
-    };
+    if (saveRateBtn) saveRateBtn.onclick = async () => { try { await updateDoc(doc(db, "sessions", sess.id), { successRate: selectedRate }); showToast('تم حفظ نسبة النجاح'); } catch (e) { showToast('خطأ: ' + e.message); } };
 
     const saveEvalBtn = infoCard.querySelector('#saveEvalBtn');
     if (saveEvalBtn) saveEvalBtn.onclick = async () => {
       try {
         const recInput = infoCard.querySelector('#recommendationsInput');
         const recText = recInput ? recInput.value : '';
-        await updateDoc(doc(db, "sessions", sess.id), {
-          evaluation: selectedEval, successRate: selectedRate, recommendations: recText
-        });
+        await updateDoc(doc(db, "sessions", sess.id), { evaluation: selectedEval, successRate: selectedRate, recommendations: recText });
         showToast('تم حفظ التقييم والتوصيات');
         state.currentSession = { ...sess, evaluation: selectedEval, successRate: selectedRate, recommendations: recText };
         const scrollY = window.scrollY; render(); setTimeout(() => window.scrollTo(0, scrollY), 50);
@@ -3773,10 +3742,8 @@ async function renderSingleSession(app) {
     const deleteBtn = infoCard.querySelector('#deleteSessBtn');
     if (deleteBtn) deleteBtn.onclick = async () => {
       if (confirm('هل أنت متأكد من حذف هذه الجلسة؟')) {
-        try {
-          await deleteDoc(doc(db, "sessions", sess.id));
-          showToast('تم الحذف'); state.view = 'speech-sessions'; render();
-        } catch (e) { showToast('خطأ: ' + e.message); }
+        try { await deleteDoc(doc(db, "sessions", sess.id)); showToast('تم الحذف'); state.view = 'speech-sessions'; render(); }
+        catch (e) { showToast('خطأ: ' + e.message); }
       }
     };
   }
@@ -3787,21 +3754,16 @@ async function renderSingleSession(app) {
   let content = '';
   const st = sess.sessionType || 1;
 
-  // ✅ استعادة تسجيل الصوت (قبل وبعد)
   const recordSection = `
     <div style="margin:16px 0;">
       <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
-        <div id="beforeContent" style="text-align:center;">
-          <button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 سجل الآن</button>
-        </div>
+        <div id="beforeContent" style="text-align:center;"><button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
         <div id="beforePreview" style="margin-top:10px;"></div>
       </div>
       <div id="afterSection" style="background:#E8F5E9;border:2px solid #4CAF50;border-radius:16px;padding:14px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#1B5E20;">🟢 تسجيل بعد التدريب</h4>
-        <div id="afterContent" style="text-align:center;">
-          <button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 سجل الآن</button>
-        </div>
+        <div id="afterContent" style="text-align:center;"><button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
         <div id="afterPreview" style="margin-top:10px;"></div>
       </div>
     </div>
@@ -3862,27 +3824,42 @@ async function renderSingleSession(app) {
     `;
   } else if (st === 3) {
     const positionsData = letterData.words || {};
-    const positions = [
-      { label: 'بداية الكلمة', words: positionsData.start || [] },
-      { label: 'وسط الكلمة', words: positionsData.middle || [] },
-      { label: 'نهاية الكلمة', words: positionsData.end || [] }
-    ];
-    content = `
-      <div>
-        <h3 style="text-align:center;">📝 الحرف في كلمات</h3>
-        ${positions.map(pos => `
-          <div style="margin:15px 0;">
-            <h4 style="color:var(--mint-deep);">${pos.label}</h4>
-            <div style="display:flex;gap:12px;flex-wrap:wrap;">
-              ${pos.words.map(word => `
-                <span class="word-chip" data-word="${word}" style="background:#EAF6F4;padding:8px 16px;border-radius:20px;font-size:18px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:6px;" onclick="speakText('${word}')">${word}</span>
-              `).join('')}
-            </div>
-          </div>
-        `).join('')}
+    // ✅ التحقق من وجود كلمات
+    const hasWords = (positionsData.start && positionsData.start.length > 0) || 
+                     (positionsData.middle && positionsData.middle.length > 0) || 
+                     (positionsData.end && positionsData.end.length > 0);
+
+    if (!hasWords) {
+      content = `
+        <div style="text-align:center; padding:30px; background:#FFF3E0; border-radius:16px; border:2px dashed #FF9800; margin:20px 0;">
+          <h3 style="color:#E65100;">⚠️ لم يتم العثور على كلمات</h3>
+          <p style="color:#555;">البيانات المحفوظة لهذا الحرف فارغة أو لم يتم توليدها بعد. يرجى الضغط على زر "توليد محتوى الحرف" بالأسفل لتوليد الكلمات.</p>
+        </div>
         ${recordSection}
-      </div>
-    `;
+      `;
+    } else {
+      const positions = [
+        { label: 'بداية الكلمة', words: positionsData.start || [] },
+        { label: 'وسط الكلمة', words: positionsData.middle || [] },
+        { label: 'نهاية الكلمة', words: positionsData.end || [] }
+      ];
+      content = `
+        <div>
+          <h3 style="text-align:center;">📝 الحرف في كلمات</h3>
+          ${positions.map(pos => `
+            <div style="margin:15px 0;">
+              <h4 style="color:var(--mint-deep);">${pos.label}</h4>
+              <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                ${pos.words.map(word => `
+                  <span class="word-chip" data-word="${word}" style="background:#EAF6F4;padding:8px 16px;border-radius:20px;font-size:18px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:6px;" onclick="speakText('${word}')">${word}</span>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+          ${recordSection}
+        </div>
+      `;
+    }
   } else if (st === 4) {
     const sentences = letterData.sentences || [];
     content = `
@@ -3939,6 +3916,7 @@ async function renderSingleSession(app) {
       `;
       const genContainer = generateLetterSection.querySelector('#generateLetterContainer');
       if (typeof window.createGenerateLetterButton === 'function') {
+        // ✅ تحديث الصفحة بعد التوليد
         genContainer.appendChild(window.createGenerateLetterButton(letter, () => { setTimeout(() => { render(); }, 1000); }));
       }
       app.appendChild(generateLetterSection);
