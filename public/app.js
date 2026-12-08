@@ -3554,8 +3554,7 @@ async function renderSpeechSessions(app) {
 /* ═══════════════════════════════════════════════════════════
    الجزء 5/6 — الجلسة الفردية + الألعاب + ولي الأمر + الخطة الأسبوعية + ملفات الإنجاز
    ═══════════════════════════════════════════════════════════ */
-
-/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v13: النسخة الكاملة النهائية) ─── */
+/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v9: النسخة الكاملة النهائية) ─── */
 async function renderSingleSession(app) {
   const sess = state.currentSession;
   if (!sess) {
@@ -3565,7 +3564,8 @@ async function renderSingleSession(app) {
 
   const typeInfo = SESSION_TYPES.find(t => t.id === sess.sessionType) || (sess.sessionType === 5 ? {icon: '💡', name: 'ثروة لغوية'} : SESSION_TYPES[0]);
   const letter = sess.letter || '';
-  const teacherName = state.user?.displayName || state.user?.email || 'المعلم';
+  const userName = state.user ? (state.user.displayName || state.user.email) : null;
+  const teacherName = userName || sess.teacherName || 'المعلم';
   const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   const dayName = sess.date ? (days[new Date(sess.date + 'T00:00:00').getDay()] || '') : '';
 
@@ -3678,7 +3678,7 @@ async function renderSingleSession(app) {
     }
   }
 
-  // ✅ قسم الذكاء الاصطناعي
+  // ✅ قسم الذكاء الاصطناعي (التوصيات، التمارين، القصص)
   if (state.role === 'teacher' || state.role === 'admin') {
     if (typeof window.createAIButton === 'function') {
       const aiSection = document.createElement('div');
@@ -3690,14 +3690,9 @@ async function renderSingleSession(app) {
         <div id="aiButtonsContainer" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;"></div>
       `;
       const buttonsContainer = aiSection.querySelector('#aiButtonsContainer');
-      const aiBtn = window.createAIButton(sess, state.currentStudent || {});
-      buttonsContainer.appendChild(aiBtn);
-      if (typeof window.createHomeworkButton === 'function') {
-        buttonsContainer.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
-      }
-      if (typeof window.createShortStoryButton === 'function') {
-        buttonsContainer.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
-      }
+      buttonsContainer.appendChild(window.createAIButton(sess, state.currentStudent || {}));
+      if (window.createHomeworkButton) buttonsContainer.appendChild(window.createHomeworkButton(sess, state.currentStudent || {}));
+      if (window.createShortStoryButton) buttonsContainer.appendChild(window.createShortStoryButton(sess, state.currentStudent || {}));
       app.appendChild(aiSection);
     }
 
@@ -3736,17 +3731,11 @@ async function renderSingleSession(app) {
         const recInput = infoCard.querySelector('#recommendationsInput');
         const recText = recInput ? recInput.value : '';
         await updateDoc(doc(db, "sessions", sess.id), {
-          evaluation: selectedEval,
-          successRate: selectedRate,
-          recommendations: recText
+          evaluation: selectedEval, successRate: selectedRate, recommendations: recText
         });
         showToast('تم حفظ التقييم والتوصيات');
         state.currentSession = { ...sess, evaluation: selectedEval, successRate: selectedRate, recommendations: recText };
-        
-        const scrollY = window.scrollY;
-        render();
-        setTimeout(() => window.scrollTo(0, scrollY), 50);
-        
+        const scrollY = window.scrollY; render(); setTimeout(() => window.scrollTo(0, scrollY), 50);
         if (sess.sessionType !== 5) checkAndSuggestMastery(sess.studentId, sess.letter);
       } catch (e) { showToast('خطأ: ' + e.message); }
     };
@@ -3754,14 +3743,10 @@ async function renderSingleSession(app) {
     const resetEvalBtn = infoCard.querySelector('#resetEvalBtn');
     if (resetEvalBtn) resetEvalBtn.onclick = async () => {
       try {
-        await updateDoc(doc(db, "sessions", sess.id), {
-          evaluation: 'none', successRate: 0, recommendations: ''
-        });
+        await updateDoc(doc(db, "sessions", sess.id), { evaluation: 'none', successRate: 0, recommendations: '' });
         showToast('تم إعادة ضبط التقييم');
         state.currentSession = { ...sess, evaluation: 'none', successRate: 0, recommendations: '' };
-        const scrollY = window.scrollY;
-        render();
-        setTimeout(() => window.scrollTo(0, scrollY), 50);
+        const scrollY = window.scrollY; render(); setTimeout(() => window.scrollTo(0, scrollY), 50);
       } catch (e) { showToast('خطأ: ' + e.message); }
     };
 
@@ -3770,30 +3755,17 @@ async function renderSingleSession(app) {
       const nextType = sess.sessionType + 1;
       if (nextType <= 4) {
         try {
-          const qCount = query(
-            collection(db, "sessions"),
-            where("studentId", "==", sess.studentId),
-            where("teacherId", "==", state.user.uid)
-          );
+          const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
           const snapCount = await getDocs(qCount);
           await addDoc(collection(db, "sessions"), {
-            studentId: sess.studentId,
-            teacherId: state.user.uid,
-            studentName: sess.studentName || 'غير محدد',
-            studentEmail: sess.studentEmail || '',
-            letter: sess.letter,
-            sessionType: nextType,
-            sessionNumber: snapCount.size + 1,
-            date: new Date().toISOString().split('T')[0],
-            duration: sess.duration || '30 دقيقة',
-            goal: getDefaultGoal(sess.letter, nextType),
-            tools: sess.tools, method: sess.method,
-            evaluation: 'none', successRate: 0, notes: '', recommendations: '',
+            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد',
+            studentEmail: sess.studentEmail || '', letter: sess.letter, sessionType: nextType,
+            sessionNumber: snapCount.size + 1, date: new Date().toISOString().split('T')[0],
+            duration: sess.duration || '30 دقيقة', goal: getDefaultGoal(sess.letter, nextType),
+            tools: sess.tools, method: sess.method, evaluation: 'none', successRate: 0, notes: '', recommendations: '',
             createdAt: new Date().toISOString()
           });
-          showToast('تم إنشاء الجلسة التالية');
-          state.view = 'speech-sessions';
-          render();
+          showToast('تم إنشاء الجلسة التالية'); state.view = 'speech-sessions'; render();
         } catch (e) { showToast('خطأ: ' + e.message); }
       } else { showToast('هذه آخر جلسة'); }
     };
@@ -3803,13 +3775,12 @@ async function renderSingleSession(app) {
       if (confirm('هل أنت متأكد من حذف هذه الجلسة؟')) {
         try {
           await deleteDoc(doc(db, "sessions", sess.id));
-          showToast('تم الحذف');
-          state.view = 'speech-sessions';
-          render();
+          showToast('تم الحذف'); state.view = 'speech-sessions'; render();
         } catch (e) { showToast('خطأ: ' + e.message); }
       }
     };
   }
+
   const trainCard = document.createElement('div');
   trainCard.className = 'card';
   trainCard.style.borderRadius = '24px';
@@ -3956,7 +3927,7 @@ async function renderSingleSession(app) {
     }
   }
 
-  // ✅ إضافة قسم توليد الحروف (مع التصحيح النهائي لتحديث الصفحة)
+  // ✅ إضافة قسم توليد الحروف
   if (state.role === 'teacher' || state.role === 'admin') {
     if (st !== 5) {
       const generateLetterSection = document.createElement('div');
@@ -3968,10 +3939,7 @@ async function renderSingleSession(app) {
       `;
       const genContainer = generateLetterSection.querySelector('#generateLetterContainer');
       if (typeof window.createGenerateLetterButton === 'function') {
-        // ✅ التصحيح: استخدام render() للتأكد من تحديث الصفحة وعرض الكلمات
-        genContainer.appendChild(window.createGenerateLetterButton(letter, () => { 
-          setTimeout(() => { render(); }, 1000); 
-        }));
+        genContainer.appendChild(window.createGenerateLetterButton(letter, () => { setTimeout(() => { render(); }, 1000); }));
       }
       app.appendChild(generateLetterSection);
     }
