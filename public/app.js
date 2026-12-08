@@ -3555,7 +3555,7 @@ async function renderSpeechSessions(app) {
    الجزء 5/6 — الجلسة الفردية + الألعاب + ولي الأمر + الخطة الأسبوعية + ملفات الإنجاز
    ═══════════════════════════════════════════════════════════ */
 
-/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v8: استعادة كامل الميزات) ─── */
+/* ─── [SEC-42] عرض جلسة واحدة — Single Session (v10: استعادة كامل الميزات - الجزء 1) ─── */
 async function renderSingleSession(app) {
   const sess = state.currentSession;
   if (!sess) {
@@ -3679,7 +3679,6 @@ async function renderSingleSession(app) {
     }
   }
 
-  // ✅ قسم الذكاء الاصطناعي
   if (state.role === 'teacher' || state.role === 'admin') {
     if (typeof window.createAIButton === 'function') {
       const aiSection = document.createElement('div');
@@ -3743,9 +3742,11 @@ async function renderSingleSession(app) {
         });
         showToast('تم حفظ التقييم والتوصيات');
         state.currentSession = { ...sess, evaluation: selectedEval, successRate: selectedRate, recommendations: recText };
+        
         const scrollY = window.scrollY;
         render();
         setTimeout(() => window.scrollTo(0, scrollY), 50);
+        
         if (sess.sessionType !== 5) checkAndSuggestMastery(sess.studentId, sess.letter);
       } catch (e) { showToast('خطأ: ' + e.message); }
     };
@@ -3769,14 +3770,25 @@ async function renderSingleSession(app) {
       const nextType = sess.sessionType + 1;
       if (nextType <= 4) {
         try {
-          const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
+          const qCount = query(
+            collection(db, "sessions"),
+            where("studentId", "==", sess.studentId),
+            where("teacherId", "==", state.user.uid)
+          );
           const snapCount = await getDocs(qCount);
           await addDoc(collection(db, "sessions"), {
-            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد',
-            studentEmail: sess.studentEmail || '', letter: sess.letter, sessionType: nextType,
-            sessionNumber: snapCount.size + 1, date: new Date().toISOString().split('T')[0],
-            duration: sess.duration || '30 دقيقة', goal: getDefaultGoal(sess.letter, nextType),
-            tools: sess.tools, method: sess.method, evaluation: 'none', successRate: 0, notes: '', recommendations: '',
+            studentId: sess.studentId,
+            teacherId: state.user.uid,
+            studentName: sess.studentName || 'غير محدد',
+            studentEmail: sess.studentEmail || '',
+            letter: sess.letter,
+            sessionType: nextType,
+            sessionNumber: snapCount.size + 1,
+            date: new Date().toISOString().split('T')[0],
+            duration: sess.duration || '30 دقيقة',
+            goal: getDefaultGoal(sess.letter, nextType),
+            tools: sess.tools, method: sess.method,
+            evaluation: 'none', successRate: 0, notes: '', recommendations: '',
             createdAt: new Date().toISOString()
           });
           showToast('تم إنشاء الجلسة التالية');
@@ -3798,8 +3810,7 @@ async function renderSingleSession(app) {
       }
     };
   }
-
-  const trainCard = document.createElement('div');
+     const trainCard = document.createElement('div');
   trainCard.className = 'card';
   trainCard.style.borderRadius = '24px';
   let content = '';
@@ -4010,6 +4021,9 @@ async function renderSingleSession(app) {
   }
 }
 /* ─── [END SEC-42] ─── */
+
+
+
 
 
 /* ─── [SEC-43] اقتراح الإتقان — Mastery Suggestion (v3: نافذة مخصصة) ─── */
