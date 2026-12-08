@@ -1,6 +1,6 @@
 /* ========================================
    منارة النطق - ميزات الذكاء الاصطناعي
-   v24.0 — النسخة الكاملة (الجزء 1)
+   v26.0 — النسخة النهائية المستقرة (الجزء 1)
    ======================================== */
 
 window.addEventListener('unhandledrejection', event => {
@@ -10,14 +10,9 @@ window.addEventListener('unhandledrejection', event => {
   }
 });
 
-console.log('🚀 Starting ai-features.js v24.0 (Part 1)...');
-
 const WORKER_BASE = 'https://manarat-api-v3.rslani999.workers.dev';
 const VERCEL_API_BASE = 'https://manarat-alnutq.vercel.app';
 
-/* ========================================
-   🛠️ الدوال المساعدة
-   ======================================== */
 function safeToast(msg) {
   if (typeof window.showToast === 'function') window.showToast(msg);
   else console.log('TOAST:', msg);
@@ -42,13 +37,6 @@ function getSessionTypes() {
     { id: 2, name: 'الحرف مع الحركات', icon: '📖' },
     { id: 3, name: 'الحرف في كلمات', icon: '📝' },
     { id: 4, name: 'الحرف في جمل', icon: '✍️' }
-  ];
-}
-
-function getAllLetters() {
-  return window.ALL_LETTERS || [
-    'ب','م','و','ف','ت','ث','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ل','ن',
-    'ج','ك','ق','ي','أ','هـ','ع','ح','خ','غ'
   ];
 }
 
@@ -124,29 +112,59 @@ async function buildParentMessage(sessionData, content, contentType) {
 }
 
 /* ========================================
-   📖 Firebase — بيانات الحروف والصور
+   📖 Firebase — بيانات الحروف (الإصلاح الجذري)
    ======================================== */
 async function getLetterData(letter) {
   try {
     const fbDb = window.db, fbDoc = window.doc, fbGetDoc = window.getDoc;
     if (!fbDb || !fbDoc || !fbGetDoc) return window.LETTER_DATABASE?.[letter] || null;
+    
     const ref = fbDoc(fbDb, "letters_data", letter);
     const snap = await fbGetDoc(ref);
-    if (snap.exists()) return snap.data();
+    
+    if (snap.exists()) {
+      const data = snap.data();
+      // ✅ الإصلاح: التحقق من أن الكلمات ليست فارغة
+      const hasWords = data.words && (
+        (data.words.start && data.words.start.length > 0) || 
+        (data.words.middle && data.words.middle.length > 0) || 
+        (data.words.end && data.words.end.length > 0)
+      );
+      
+      if (hasWords) return data;
+      
+      console.warn(`⚠️ بيانات حرف (${letter}) موجودة ولكن الكلمات فارغة. سيتم استخدام البيانات الافتراضية.`);
+      return window.LETTER_DATABASE?.[letter] || null;
+    }
     return window.LETTER_DATABASE?.[letter] || null;
-  } catch (e) { return window.LETTER_DATABASE?.[letter] || null; }
+  } catch (e) { 
+    return window.LETTER_DATABASE?.[letter] || null; 
+  }
 }
 
 async function saveLetterData(letter, data) {
   try {
     const fbDb = window.db, fbDoc = window.doc, fbSetDoc = window.setDoc;
     if (!fbDb || !fbDoc || !fbSetDoc) throw new Error('Firebase غير جاهز');
+    
+    // ✅ التحقق قبل الحفظ
+    const hasWords = data.words && (
+      (data.words.start && data.words.start.length > 0) || 
+      (data.words.middle && data.words.middle.length > 0) || 
+      (data.words.end && data.words.end.length > 0)
+    );
+    
+    if (!hasWords) {
+      console.warn('⚠️ محاولة حفظ بيانات فارغة، سيتم رفضها.');
+      throw new Error('لم يتم توليد كلمات صالحة. يرجى المحاولة مرة أخرى.');
+    }
+
     await fbSetDoc(fbDoc(fbDb, "letters_data", letter), data);
     return true;
-  } catch (e) { throw e; }
-}
-
-/* ========================================
+  } catch (e) { 
+    throw e; 
+  }
+}/* ========================================
    🎨 توليد الصور
    ======================================== */
 async function generateWordImage(word) {
@@ -193,8 +211,8 @@ function showImageModal(imageUrl, word) {
       <h3 style="margin:0 0 16px 0;color:#7C3AED;">🖼️ صورة كلمة: ${word}</h3>
       <img src="${imageUrl}" style="max-width:100%;border-radius:12px;">
       <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
-        <button id="dlImg" style="border-radius:50px;padding:10px 24px;background:#7C3AED;color:white;border:none;font-weight:bold;">تنزيل</button>
-        <button id="clImg" style="border-radius:50px;padding:10px 24px;background:#F0F0F0;border:none;font-weight:bold;">إغلاق</button>
+        <button id="dlImg" style="border-radius:50px;padding:10px 24px;background:#7C3AED;color:white;border:none;font-weight:bold;cursor:pointer;">تنزيل</button>
+        <button id="clImg" style="border-radius:50px;padding:10px 24px;background:#F0F0F0;border:none;font-weight:bold;cursor:pointer;">إغلاق</button>
       </div>
     </div>`;
   document.body.appendChild(modal);
@@ -295,6 +313,7 @@ function createGenerateLetterButton(letter, onSuccess) {
   };
   return btn;
 }
+
 /* ========================================
    🤖 التوصيات الذكية (مع أزرار الإرسال)
    ======================================== */
@@ -693,4 +712,4 @@ window.createCustomPlanButton = createCustomPlanButton;
 window.buildParentMessage = buildParentMessage;
 window.safeToast = safeToast;
 
-console.log('✅ AI Features loaded — v24.0 (Full + Send Buttons)');
+console.log('✅ AI Features loaded — v26.0 (Full & Fixed)');
