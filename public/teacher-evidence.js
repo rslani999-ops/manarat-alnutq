@@ -381,3 +381,116 @@ async function injectParentMessagesTeacher() {
 }
 const parentMsgObserver = new MutationObserver(() => { injectParentMessageForm(); injectParentMessagesTeacher(); });
 parentMsgObserver.observe(document.body, { childList: true, subtree: true });
+
+/* صفحة الطالب: تدريب منزلي يومي اختياري + مكافآت ونجوم */
+let homeTrainingDone = false;
+async function injectHomeTraining() {
+  if (homeTrainingDone || window.state?.view !== 'student-menu' || !window.state?.user?.uid) return;
+  const container = document.querySelector('#studentContent');
+  if (!container || document.querySelector('#homeTrainingCard')) return;
+  homeTrainingDone = true;
+  let studentData = {};
+  try {
+    const snap = await window.getDoc(window.doc(window.db, 'users', window.state.user.uid));
+    studentData = snap.data() || {};
+  } catch (e) {}
+  const diag = studentData.diagnostic || {};
+  const need = Object.keys(diag).filter(l => diag[l]?.status === 'need' || diag[l]?.status === 'unclear');
+  const dayIndex = Math.floor(Date.now() / 86400000);
+  const letter = need.length ? need[dayIndex % need.length] : 'ب';
+  const today = new Date().toISOString().slice(0, 10);
+  const doneToday = studentData.homeTraining?.date === today;
+  const stars = studentData.homeStars || 0;
+  const card = document.createElement('div');
+  card.id = 'homeTrainingCard';
+  card.className = 'card';
+  card.style.cssText = 'border:3px solid #F59E0B;background:linear-gradient(135deg,#FFFBEB,#FEF3C7);margin:15px 0;text-align:center;';
+  card.innerHTML = `
+    <div style="font-size:40px;">⭐🏆⭐</div>
+    <h3 style="color:#92400E;margin:6px 0;">تدريبي المنزلي اليومي</h3>
+    <p style="font-size:14px;color:#78350F;">تدريب قصير واختياري، خمس دقائق فقط. حرف اليوم: <b style="font-size:22px;">${letter}</b></p>
+    <div style="font-size:18px;margin:10px 0;">نجومي: ${'⭐'.repeat(Math.min(stars, 10)) || '—'} <b>(${stars})</b></div>
+    <button id="homeTrainingStart" class="btn" style="background:#F59E0B;color:white;border:none;padding:12px 26px;border-radius:50px;font-size:16px;cursor:pointer;">▶️ ابدأ تدريب اليوم</button>
+    <div id="homeTrainingArea" style="margin-top:14px;"></div>
+    ${doneToday ? '<div style="margin-top:10px;color:#065F46;font-weight:bold;">🎉 أحسنت! أكملت تدريب اليوم وحصلت على نجمة.</div>' : ''}`;
+  container.prepend(card);
+  card.querySelector('#homeTrainingStart').onclick = async () => {
+    const area = card.querySelector('#homeTrainingArea');
+    let words = [];
+    try {
+      const data = await window.getLetterData(letter === 'ه' ? 'هـ' : letter);
+      words = [...(data.words.start || []), ...(data.words.middle || []), ...(data.words.end || [])].slice(0, 9);
+    } catch (e) {}
+    area.innerHTML = words.map(w => `<span class="home-word" data-word="${w}" style="display:inline-block;background:white;border:2px solid #FDE68A;border-radius:16px;padding:10px 16px;margin:5px;font-size:18px;font-weight:bold;cursor:pointer;">${w} 🔊</span>`).join('') +
+      `<div style="margin-top:14px;"><button id="homeTrainingFinish" class="btn" style="background:#10B981;color:white;border:none;padding:12px 26px;border-radius:50px;font-size:16px;cursor:pointer;">✅ أنهيت تدريبي</button></div>`;
+    area.querySelectorAll('.home-word').forEach(el => {
+      el.onclick = () => {
+        const utter = new SpeechSynthesisUtterance(el.dataset.word);
+        utter.lang = 'ar-SA'; utter.rate = 0.6;
+        speechSynthesis.speak(utter);
+        el.style.background = '#ECFDF5';
+      };
+    });
+    area.querySelector('#homeTrainingFinish').onclick = async () => {
+      if (!doneToday) {
+        try {
+          await window.updateDoc(window.doc(window.db, 'users', window.state.user.uid), {
+            homeTraining: { date: today, letter },
+            homeStars: stars + 1
+          });
+        } catch (e) {}
+      }
+      celebrate();
+      area.innerHTML = '<div style="font-size:44px;">🎉⭐🏆⭐🎉</div><div style="font-size:18px;font-weight:bold;color:#065F46;">رائع! حصلت على نجمة جديدة</div>';
+    };
+  };
+}
+
+
+/* احتفال نجوم وبالونات يملأ الصفحة */
+function celebrate() {
+  const emojis = ['⭐', '🌟', '🎉', '🎊', '🎁', '🎈', '🏆', '✨'];
+  const layer = document.createElement('div');
+  layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99999;overflow:hidden;';
+  document.body.appendChild(layer);
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    const size = 22 + Math.random() * 36;
+    el.style.cssText = `position:absolute;top:-60px;left:${Math.random() * 100}%;font-size:${size}px;transition:transform ${1.8 + Math.random() * 1.6}s ease-in,opacity 2.6s;`;
+    layer.appendChild(el);
+    requestAnimationFrame(() => {
+      el.style.transform = `translateY(${window.innerHeight + 120}px) rotate(${Math.random() * 540 - 270}deg)`;
+      el.style.opacity = '0';
+    });
+  }
+  const banner = document.createElement('div');
+  banner.textContent = '🎉 أحسنت! 🌟';
+  banner.style.cssText = 'position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(0.6);background:linear-gradient(135deg,#F59E0B,#F97316);color:white;font-size:34px;font-weight:bold;padding:18px 40px;border-radius:50px;box-shadow:0 12px 40px rgba(0,0,0,0.3);transition:transform 0.35s;white-space:nowrap;';
+  layer.appendChild(banner);
+  requestAnimationFrame(() => { banner.style.transform = 'translate(-50%,-50%) scale(1)'; });
+  setTimeout(() => layer.remove(), 3600);
+}
+window.celebrate = celebrate;
+
+/* نجوم تحفيزية داخل الجلسة مع الحفاظ على شكلها */
+function injectSessionStars() {
+  document.querySelectorAll('.word-chip').forEach(chip => {
+    if (chip.dataset.starAdded) return;
+    chip.dataset.starAdded = '1';
+    const star = document.createElement('span');
+    star.textContent = ' ⭐';
+    star.style.cssText = 'cursor:pointer;font-size:18px;';
+    star.title = 'أحسنت!';
+    star.onclick = (e) => {
+      e.stopPropagation();
+      star.textContent = ' 🌟';
+      celebrate();
+      star.style.transform = 'scale(1.4)';
+      setTimeout(() => { star.style.transform = 'scale(1)'; }, 300);
+    };
+    chip.appendChild(star);
+  });
+}
+const studentFunObserver = new MutationObserver(() => { injectHomeTraining(); injectSessionStars(); });
+studentFunObserver.observe(document.body, { childList: true, subtree: true });
