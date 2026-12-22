@@ -112,3 +112,108 @@ const evidenceObserver = new MutationObserver(() => {
   enhanceEvidenceList();
 });
 evidenceObserver.observe(document.body, { childList: true, subtree: true });
+
+/* الشواهد التلقائية من عمل المعلم الفعلي في الموقع */
+async function buildAutoEvidences() {
+  const user = window.state?.user;
+  if (!user?.uid || !window.db) return null;
+  const sessions = [];
+  try {
+    const snap = await window.getDocs(window.query(
+      window.collection(window.db, 'sessions'),
+      window.where('teacherId', '==', user.uid)
+    ));
+    snap.forEach(d => sessions.push({ id: d.id, ...d.data() }));
+  } catch (e) { console.warn('auto evidence sessions', e); }
+  let studentCount = 0;
+  try {
+    const snap = await window.getDocs(window.query(
+      window.collection(window.db, 'users'),
+      window.where('teacherId', '==', user.uid),
+      window.where('role', '==', 'student')
+    ));
+    studentCount = snap.size;
+  } catch (e) { console.warn('auto evidence students', e); }
+
+  const byType = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const letters = new Set();
+  let evaluated = 0, successSum = 0, withRecommendations = 0, withRecordings = 0;
+  const perStudent = {};
+  sessions.forEach(s => {
+    if (byType[s.sessionType] !== undefined) byType[s.sessionType]++;
+    if (s.letter) letters.add(s.letter);
+    if (s.evaluation && s.evaluation !== 'none') { evaluated++; successSum += s.successRate || 0; }
+    if (s.recommendations) withRecommendations++;
+    if (s.beforeAudio || s.afterAudio || s.audioBefore || s.audioAfter) withRecordings++;
+    if (s.studentId && typeof s.successRate === 'number') {
+      (perStudent[s.studentId] = perStudent[s.studentId] || []).push(s);
+    }
+  });
+  let improved = 0;
+  Object.values(perStudent).forEach(list => {
+    const sorted = list.sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
+    if (sorted.length > 1 && sorted[sorted.length - 1].successRate > sorted[0].successRate) improved++;
+  });
+  const avg = evaluated ? Math.round(successSum / evaluated) : 0;
+  const typeNames = { 1: 'الحرف مجردًا', 2: 'الحرف مع الحركات', 3: 'الحرف في كلمات', 4: 'الحرف في جمل', 5: 'الثروة اللغوية' };
+  const typeDetail = Object.keys(byType).map(k => `${typeNames[k]}: ${byType[k]}`).join('، ');
+
+  return {
+    stats: { studentCount, totalSessions: sessions.length, evaluated, avg, letters: letters.size, improved },
+    byStandard: {
+      1: [{ title: 'سجل تنفيذ الجلسات الفردية', detail: `${sessions.length} جلسة موثقة لعدد ${studentCount} طالبًا` }],
+      3: [{ title: 'تقارير وتوصيات أولياء الأمور', detail: `${withRecommendations} جلسة موثقة بتوصيات ومتابعة منزلية` }],
+      4: [{ title: 'تنويع استراتيجيات تدريب النطق', detail: typeDetail }],
+      5: [{ title: 'تحسن نتائج المتعلمين', detail: `متوسط الإتقان ${avg}%، و${improved} طالب تحسن بين أول وآخر جلسة مقيمة` }],
+      6: [{ title: 'إعداد وتنفيذ خطط التعلم', detail: `${sessions.length} جلسة بأهداف موثقة على ${letters.size} حرفًا` }],
+      7: [
+        { title: 'منصة منارة النطق — مجهود شخصي', detail: 'منصة من تصميم وتطوير المعلم كمعلم تدريبات نطق: تشخيص، تدريب حروف وحركات وكلمات وجمل، ثروة لغوية، ألعاب تفاعلية، ذكاء اصطناعي، ومكتبة بطاقات مصورة' },
+        { title: 'توظيف التسجيل الصوتي في التدريب', detail: `${withRecordings} جلسة فيها تسجيل قبل أو بعد التدريب` }
+      ],
+      8: [{ title: 'تهيئة بيئة تعليمية محفزة', detail: 'بطاقات مصورة ملونة وألعاب تفاعلية وملفات إنجاز رقمية للطلاب داخل المنصة' }],
+      9: [{ title: 'إدارة الجلسات الفردية وتوثيقها', detail: `${sessions.length} جلسة مرقمة وموثقة بالتاريخ والهدف والتقييم` }],
+      10: [{ title: 'تحليل نتائج المتعلمين', detail: `${evaluated} جلسة مقيمة، متوسط الإتقان ${avg}%، ومتابعة تحسن ${improved} طالب` }],
+      11: [{ title: 'تنوع أساليب التقويم', detail: 'تقويم قبلي وبعدي بالتسجيل الصوتي، تقييم كل جلسة ونسبة نجاح، وملفات إنجاز فردية للطلاب' }]
+    }
+  };
+}
+
+let autoEvidenceDone = false;
+async function injectAutoEvidences() {
+  if (autoEvidenceDone) return;
+  const firstCard = document.querySelector('[id^="standardCard_"]');
+  if (!firstCard) return;
+  autoEvidenceDone = true;
+  const data = await buildAutoEvidences();
+  if (!data) { autoEvidenceDone = false; return; }
+  Object.entries(data.byStandard).forEach(([standardId, items]) => {
+    const box = document.querySelector(`#autoEvidenceBox_${standardId}`);
+    if (!box || box.querySelector('.auto-evidence-extra')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'auto-evidence-extra';
+    wrap.innerHTML = items.map(item => `
+      <div style="background:#ECFDF5;border:1px solid #6EE7B7;padding:10px 12px;border-radius:8px;margin-top:8px;">
+        <div style="font-weight:bold;font-size:13px;color:#065F46;">⚡ ${item.title}</div>
+        <div style="font-size:12px;color:#475569;margin-top:2px;">${item.detail}</div>
+      </div>`).join('');
+    box.appendChild(wrap);
+  });
+  // اقتراحات شواهد عند دخول صفحة الشواهد
+  const header = document.querySelector('#autoEvidenceSummaryArea');
+  if (header && !document.querySelector('#evidenceSuggestions')) {
+    const suggestions = [];
+    if (data.stats.improved > 0) suggestions.push(`عندك ${data.stats.improved} طالب تحسن نطقه: وثّق إنجازًا واحدًا بصورة أو فيديو قصير في معيار تحسين نتائج المتعلمين.`);
+    suggestions.push('أضف صورة من بيئة التدريب أو الوسائل المستخدمة في معيار تهيئة البيئة التعليمية.');
+    suggestions.push('أضف شهادة حضور أو تقرير زيارة تبادلية في معيار التفاعل مع المجتمع المحلي إن توفرت.');
+    const box = document.createElement('div');
+    box.id = 'evidenceSuggestions';
+    box.className = 'card';
+    box.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin-bottom:15px;';
+    box.innerHTML = `<h3 style="color:#92400E;margin:0 0 8px 0;">💡 اقتراحات لاستكمال شواهدك</h3>` +
+      suggestions.map(s => `<div style="font-size:13px;color:#78350F;margin-bottom:6px;">• ${s}</div>`).join('');
+    header.after(box);
+  }
+}
+
+const autoObserver = new MutationObserver(() => { injectAutoEvidences(); });
+autoObserver.observe(document.body, { childList: true, subtree: true });
