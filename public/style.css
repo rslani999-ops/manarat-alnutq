@@ -393,3 +393,28 @@ body.larger-text .card h3 { font-size: 22px; }
   .summary-dashboard { grid-template-columns: repeat(2, 1fr); }
   .btn-nav { padding: 6px 10px; font-size: 12px; }
 }
+
+/* ─── شعار منارة النطق والواجهة الرئيسية ─── */
+.brand .mark-logo { background: #fff; border: 1px solid var(--line); overflow: hidden; padding: 2px; }
+.brand .mark-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.home-hero {
+  display: flex; align-items: center; gap: 28px;
+  background: linear-gradient(135deg, #F0FDF9, #E6F4F1);
+  padding: 32px;
+}
+.home-hero-text { flex: 1; min-width: 260px; }
+.home-hero-text h2 { font-size: clamp(28px, 4.5vw, 42px); color: #122A4A; margin: 0 0 10px; line-height: 1.35; }
+.home-hero-lead { font-size: 19px; color: #0D6E66; font-weight: 700; margin: 0 0 12px; line-height: 1.8; }
+.home-hero-text p { line-height: 1.9; }
+.home-hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
+.home-hero-start { background: #0D6E66; color: #fff; border-radius: 999px; padding: 13px 34px; font-size: 17px; }
+.home-hero-start:hover { background: #357E74; }
+.home-hero-logo {
+  background: #fff; border: 1px solid var(--line); border-radius: 24px;
+  padding: 18px; flex: 0 0 auto; box-shadow: 0 10px 30px rgba(18,42,74,.08);
+}
+.home-hero-logo img { width: min(300px, 62vw); height: auto; display: block; }
+@media (max-width: 760px) {
+  .home-hero { flex-direction: column-reverse; text-align: center; padding: 24px 18px; }
+  .home-hero-actions { justify-content: center; }
+}

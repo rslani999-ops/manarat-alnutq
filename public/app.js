@@ -847,7 +847,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
     
   bar.innerHTML = `
     <div class="brand" id="brandHome">
-      <div class="mark">🎙️</div>
+      <div class="mark mark-logo"><img src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-logo-icon.webp" alt="شعار منارة النطق"></div>
       <div><h1>${title || 'منارة النطق'} ${userStatus}</h1><span>${sub || 'المنصة التدريبية المباشرة'}</span></div>
     </div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -2543,16 +2543,25 @@ async function showTrainingSession(area, letter) {
 function renderHome(app) {
   renderTopbar(app, 'منارة النطق', 'المنصة التدريبية المباشرة');
   const banner = document.createElement('div');
-  banner.className = 'card';
-  banner.style.background = 'linear-gradient(135deg, #357E74, #4FB6A8)';
-  banner.style.color = 'white';
+  banner.className = 'card home-hero';
   banner.innerHTML = `
-    <h2 style="margin-top:0;">منصة تشخيص وتدريب النطق الشاملة</h2>
-    <p>تشخيص 28 حرفاً مع الصوت والصورة وإدارة الجلسات الأسبوعية العلاجية المباشرة والخطة الفردية (IEP).</p>
-    <p style="font-size:14px; opacity:0.9;">استكشف القوائم التعليمية والألعاب التفاعلية أدناه.</p>
-    ${!state.user ? '<button class="btn btn-soft" id="btnAuthHome" style="color:#357E74; margin-top:8px;">تسجيل الدخول / إنشاء حساب</button>' : ''}
+    <div class="home-hero-text">
+      <h2>أهلًا بك في منارة النطق</h2>
+      <p class="home-hero-lead">نتدرب على الحروف والكلمات خطوة بخطوة، حتى يصبح النطق واضحًا وواثقًا.</p>
+      <p>منصة تشخيص وتدريب النطق الشاملة: تشخيص 28 حرفاً مع الصوت والصورة وإدارة الجلسات الأسبوعية العلاجية المباشرة والخطة الفردية (IEP).</p>
+      <p class="muted" style="font-size:14px;">استكشف القوائم التعليمية والألعاب التفاعلية أدناه.</p>
+      <div class="home-hero-actions">
+        <button class="btn home-hero-start" id="btnStartTrainingHome">ابدأ التدريب</button>
+        ${!state.user ? '<button class="btn btn-soft" id="btnAuthHome">تسجيل الدخول / إنشاء حساب</button>' : ''}
+      </div>
+    </div>
+    <div class="home-hero-logo">
+      <img src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-logo-vertical.webp" alt="شعار منارة النطق — منصة تدريبات النطق للأطفال">
+    </div>
   `;
   app.appendChild(banner);
+  const startBtn = banner.querySelector('#btnStartTrainingHome');
+  if (startBtn) startBtn.onclick = () => { state.view = 'letter-training'; render(); };
   if (!state.user) {
     const authBtn = banner.querySelector('#btnAuthHome');
     if (authBtn) authBtn.onclick = () => { state.view = 'auth'; render(); };
