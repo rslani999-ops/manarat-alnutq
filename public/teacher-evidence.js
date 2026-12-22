@@ -284,3 +284,100 @@ async function injectTeacherFollowUp() {
 }
 const followUpObserver = new MutationObserver(() => injectTeacherFollowUp());
 followUpObserver.observe(document.body, { childList: true, subtree: true });
+
+/* رسائل ولي الأمر: تعليق أو طلب من صفحة الطالب، وتنبيه ورد من المعلم */
+let parentMsgStudentDone = false, parentMsgTeacherDone = false;
+async function injectParentMessageForm() {
+  if (parentMsgStudentDone || window.state?.view !== 'student-menu' || !window.state?.user?.uid) return;
+  const container = document.querySelector('#studentContent');
+  if (!container || document.querySelector('#parentMessageCard')) return;
+  parentMsgStudentDone = true;
+  let studentData = {};
+  try {
+    const snap = await window.getDoc(window.doc(window.db, 'users', window.state.user.uid));
+    studentData = snap.data() || {};
+  } catch (e) {}
+  const card = document.createElement('div');
+  card.id = 'parentMessageCard';
+  card.className = 'card';
+  card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
+  card.innerHTML = `
+    <h3 style="color:#92400E;margin:0 0 8px 0;">💬 رسالة ولي الأمر للمعلم</h3>
+    <p style="font-size:13px;color:#78350F;">اكتب تعليقك أو طلبك وسيصل المعلم تنبيه للرد عليك هنا.</p>
+    <textarea id="parentMessageText" rows="3" placeholder="مثال: نرجو التركيز على حرف الراء في المنزل..." style="width:100%;padding:10px;border-radius:10px;border:1px solid #FDE68A;box-sizing:border-box;"></textarea>
+    <button id="parentMessageSend" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;margin-top:8px;">إرسال للمعلم</button>
+    <div id="parentMessageStatus" style="font-size:13px;margin-top:8px;"></div>
+    <div id="parentMessageList" style="margin-top:12px;"></div>`;
+  container.appendChild(card);
+  async function loadMine() {
+    try {
+      const snap = await window.getDocs(window.query(window.collection(window.db, 'parent_messages'), window.where('studentId', '==', window.state.user.uid)));
+      const items = [];
+      snap.forEach(d => items.push(d.data()));
+      items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      card.querySelector('#parentMessageList').innerHTML = items.map(m => `
+        <div style="background:white;border:1px solid #FDE68A;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;">
+          <div>👨‍👩‍👦 ${m.message}</div>
+          ${m.reply ? `<div style="margin-top:6px;color:#065F46;">👨‍🏫 رد المعلم: ${m.reply}</div>` : '<div style="margin-top:6px;color:#92400E;">⏳ بانتظار رد المعلم</div>'}
+        </div>`).join('');
+    } catch (e) {}
+  }
+  loadMine();
+  card.querySelector('#parentMessageSend').onclick = async () => {
+    const text = card.querySelector('#parentMessageText').value.trim();
+    const status = card.querySelector('#parentMessageStatus');
+    if (!text) { status.textContent = 'اكتب الرسالة أولًا'; return; }
+    try {
+      await window.addDoc(window.collection(window.db, 'parent_messages'), {
+        studentId: window.state.user.uid,
+        studentName: studentData.fullName || '',
+        parentName: studentData.parentName || '',
+        teacherId: studentData.teacherId || null,
+        message: text,
+        reply: '',
+        status: 'new',
+        createdAt: new Date().toISOString()
+      });
+      card.querySelector('#parentMessageText').value = '';
+      status.textContent = '✅ وصلت رسالتك للمعلم، وسيظهر رده هنا.';
+      loadMine();
+    } catch (e) { status.textContent = 'تعذر الإرسال، حاول مرة أخرى.'; }
+  };
+}
+async function injectParentMessagesTeacher() {
+  if (parentMsgTeacherDone || window.state?.view !== 'teacher-dashboard' || !window.state?.user?.uid) return;
+  const anchor = document.querySelector('#btnTeacherAchievement');
+  if (!anchor || document.querySelector('#parentMessagesCard')) return;
+  parentMsgTeacherDone = true;
+  let items = [];
+  try {
+    const snap = await window.getDocs(window.query(window.collection(window.db, 'parent_messages'), window.where('teacherId', '==', window.state.user.uid)));
+    snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+  } catch (e) { parentMsgTeacherDone = false; return; }
+  items.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const newCount = items.filter(m => m.status === 'new').length;
+  const card = document.createElement('div');
+  card.id = 'parentMessagesCard';
+  card.className = 'card';
+  card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
+  card.innerHTML = `<h3 style="color:#92400E;margin:0 0 10px 0;">🔔 رسائل أولياء الأمور ${newCount ? '(' + newCount + ' جديدة)' : ''}</h3>` +
+    (items.length ? items.slice(0, 10).map(m => `
+      <div style="background:white;border:1px solid #FDE68A;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;">
+        <div><b>${m.studentName || 'طالب'}</b>${m.parentName ? ' — ولي الأمر: ' + m.parentName : ''}</div>
+        <div style="margin-top:4px;">💬 ${m.message}</div>
+        ${m.reply ? `<div style="margin-top:6px;color:#065F46;">👨‍🏫 ردك: ${m.reply}</div>` :
+        `<div style="display:flex;gap:6px;margin-top:8px;"><input id="reply_${m.id}" type="text" placeholder="اكتب ردك لولي الأمر" style="flex:1;padding:8px;border-radius:8px;border:1px solid #FDE68A;"><button data-reply="${m.id}" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;">رد</button></div>`}
+      </div>`).join('') : '<div style="font-size:13px;color:#78350F;">لا توجد رسائل بعد.</div>');
+  anchor.closest('.card')?.after(card) || anchor.after(card);
+  card.querySelectorAll('[data-reply]').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.reply;
+      const reply = card.querySelector('#reply_' + id).value.trim();
+      if (!reply) return;
+      await window.updateDoc(window.doc(window.db, 'parent_messages', id), { reply, status: 'answered', repliedAt: new Date().toISOString() });
+      btn.parentElement.innerHTML = `<span style="color:#065F46;">👨‍🏫 ردك: ${reply}</span>`;
+    };
+  });
+}
+const parentMsgObserver = new MutationObserver(() => { injectParentMessageForm(); injectParentMessagesTeacher(); });
+parentMsgObserver.observe(document.body, { childList: true, subtree: true });

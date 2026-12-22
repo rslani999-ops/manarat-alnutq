@@ -98,6 +98,14 @@ service cloud.firestore {
       allow write: if isAdmin() || (isTeacher() && request.resource.data.keys().hasOnly(['place', 'vowels', 'words', 'sentences']));
     }
 
+    // ═══════════ رسائل أولياء الأمور ═══════════
+    match /parent_messages/{messageId} {
+      allow read: if isSignedIn() && (isAdmin() || resource.data.studentId == request.auth.uid || resource.data.teacherId == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.studentId == request.auth.uid && request.resource.data.message is string && request.resource.data.message.size() <= 1000;
+      allow update: if isSignedIn() && (isAdmin() || resource.data.teacherId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
     // ═══════════ عداد استخدام الذكاء الاصطناعي ═══════════
     match /ai_usage/{usageId} {
       allow read, create, update: if isSignedIn() && usageId.matches(request.auth.uid + '_.*');
