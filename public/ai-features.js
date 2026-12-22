@@ -253,7 +253,7 @@ const VOCAB_CARD_CATEGORIES = {"أب": "الأسرة", "أم": "الأسرة", "
 function libraryCardUrl(word, letter) {
   const plain = stripHarakat(word);
   if (!letter) {
-    const titleMatch = document.body.innerText.match(/حرف \((.)\)/);
+    const sessionLetter = window.state?.currentSession?.letter; const titleMatch = sessionLetter ? [null, sessionLetter] : document.body.innerText.match(/حرف \((.+?)\)/);
     if (titleMatch && CORRECTED_LIBRARY_WORDS[titleMatch[1]]) {
       const w = CORRECTED_LIBRARY_WORDS[titleMatch[1]];
       if ([...w.start, ...w.middle, ...w.end].includes(plain)) letter = titleMatch[1];
