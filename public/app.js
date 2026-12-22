@@ -2566,8 +2566,26 @@ function renderHome(app) {
     const authBtn = banner.querySelector('#btnAuthHome');
     if (authBtn) authBtn.onclick = () => { state.view = 'auth'; render(); };
   }
+  const stats = document.createElement('div');
+  stats.className = 'home-stats';
+  stats.innerHTML = `
+    <div class="home-stat"><strong>28</strong><span>حرفًا للتشخيص والتدريب</span></div>
+    <div class="home-stat"><strong>+470</strong><span>بطاقة مصوّرة للحروف والكلمات</span></div>
+    <div class="home-stat"><strong>🎙️</strong><span>تدريب صوتي تفاعلي فوري</span></div>
+    <div class="home-stat"><strong>⭐</strong><span>نجوم واحتفال عند الإنجاز</span></div>
+  `;
+  app.appendChild(stats);
+
+  const sectionsHead = document.createElement('div');
+  sectionsHead.className = 'home-section-head';
+  sectionsHead.innerHTML = `
+    <h2>أقسام المنصة</h2>
+    <p>${!state.user ? 'تصفّح وجرّب بدون تسجيل — وحفظ تقدمك ونجومك ونقاطك يكون بعد إنشاء الحساب.' : 'اختر قسمًا وابدأ التدريب، تقدمك ونجومك محفوظة في حسابك.'}</p>
+  `;
+  app.appendChild(sectionsHead);
+
   const grid = document.createElement('div');
-  grid.className = 'grid-2';
+  grid.className = 'home-sections-grid';
   VOCAB_CATEGORIES.forEach(category => {
     const card = document.createElement('div');
     card.className = 'card';
@@ -2575,15 +2593,18 @@ function renderHome(app) {
     card.style.transition = '0.2s';
     card.onmouseover = () => { card.style.transform = 'translateY(-4px)'; };
     card.onmouseout = () => { card.style.transform = 'translateY(0)'; };
-    const iconMap = {
-      'الأشكال': '🔷', 'الألوان': '🎨', 'الفاكهة': '🍎', 'الخضروات': '🥕',
-      'الحيوانات': '🦁', 'النباتات': '🌿', 'أعضاء الجسم': '🧍',
-      'الأثاث': '🪑', 'الحشرات': '🐝', 'الطيور': '🕊️'
+    const imgMap = {
+      'الأشكال': 'shapes', 'الألوان': 'colors', 'الفاكهة': 'fruits', 'الخضروات': 'vegetables',
+      'الحيوانات': 'animals', 'النباتات': 'plants', 'أعضاء الجسم': 'body',
+      'الأثاث': 'furniture', 'الحشرات': 'insects', 'الطيور': 'birds'
     };
-    const icon = iconMap[category] || '📚';
+    const img = imgMap[category] || 'letters';
+    card.classList.add('section-card');
     card.innerHTML = `
-      <h3>${icon} ${category}</h3>
+      <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-${img}.webp" alt="${category}" loading="lazy">
+      <h3>${category}</h3>
       <p class="muted">${VOCAB_LISTS[category].length} كلمة تدريبية</p>
+      ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
       <button class="btn btn-soft btn-sm">استكشف القائمة</button>
     `;
     card.onclick = () => {
@@ -2599,9 +2620,12 @@ function renderHome(app) {
   lettersCard.style.transition = '0.2s';
   lettersCard.onmouseover = () => { lettersCard.style.transform = 'translateY(-4px)'; };
   lettersCard.onmouseout = () => { lettersCard.style.transform = 'translateY(0)'; };
+  lettersCard.classList.add('section-card');
   lettersCard.innerHTML = `
-    <h3>🔤 الحروف الأبجدية</h3>
+    <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-letters.webp" alt="الحروف الأبجدية" loading="lazy">
+    <h3>الحروف الأبجدية</h3>
     <p class="muted">28 حرفاً مع الصور التوضيحية</p>
+    ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
     <button class="btn btn-soft btn-sm">عرض الحروف</button>
   `;
   lettersCard.onclick = () => { state.view = 'letter-display'; render(); };
@@ -2614,9 +2638,12 @@ function renderHome(app) {
   trainingCard.style.border = '2px solid var(--mint-deep)';
   trainingCard.onmouseover = () => { trainingCard.style.transform = 'translateY(-4px)'; };
   trainingCard.onmouseout = () => { trainingCard.style.transform = 'translateY(0)'; };
+  trainingCard.classList.add('section-card');
   trainingCard.innerHTML = `
-    <h3>🎯 تدريب الحروف التفاعلي</h3>
+    <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-training.webp" alt="تدريب الحروف التفاعلي" loading="lazy">
+    <h3>تدريب الحروف التفاعلي</h3>
     <p class="muted">تسجيل صوتي وتحليل فوري لنطق كل حرف</p>
+    ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
     <button class="btn btn-soft btn-sm">ابدأ التدريب</button>
   `;
   trainingCard.onclick = () => { state.view = 'letter-training'; render(); };
@@ -2628,9 +2655,12 @@ function renderHome(app) {
   gamesCard.style.transition = '0.2s';
   gamesCard.onmouseover = () => { gamesCard.style.transform = 'translateY(-4px)'; };
   gamesCard.onmouseout = () => { gamesCard.style.transform = 'translateY(0)'; };
+  gamesCard.classList.add('section-card');
   gamesCard.innerHTML = `
-    <h3>🎮 الألعاب التعليمية</h3>
+    <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-games.webp" alt="الألعاب التعليمية" loading="lazy">
+    <h3>الألعاب التعليمية</h3>
     <p class="muted">اختر الحرف الصحيح وطابق الكلمة مع الصورة</p>
+    ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
     <button class="btn btn-soft btn-sm">العب الآن</button>
   `;
   gamesCard.onclick = () => { state.view = 'games'; render(); };
@@ -2641,14 +2671,61 @@ function renderHome(app) {
   parentGuideCard.style.transition = '0.2s';
   parentGuideCard.onmouseover = () => { parentGuideCard.style.transform = 'translateY(-4px)'; };
   parentGuideCard.onmouseout = () => { parentGuideCard.style.transform = 'translateY(0)'; };
+  parentGuideCard.classList.add('section-card');
   parentGuideCard.innerHTML = `
-    <h3>👨‍👩‍👧 توجيهات أولياء الأمور</h3>
+    <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-parents.webp" alt="توجيهات أولياء الأمور" loading="lazy">
+    <h3>توجيهات أولياء الأمور</h3>
     <p class="muted">نصائح وتمارين منزلية لتحسين النطق</p>
+    ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
     <button class="btn btn-soft btn-sm">عرض التوجيهات</button>
   `;
   parentGuideCard.onclick = () => { state.view = 'parent-guide'; render(); };
   grid.appendChild(parentGuideCard);
   app.appendChild(grid);
+
+  const how = document.createElement('div');
+  how.className = 'card home-how';
+  how.innerHTML = `
+    <h2>كيف تعمل المنصة؟</h2>
+    <div class="home-steps">
+      <div class="home-step"><span class="home-step-num">1</span><h3>شخّص النطق</h3><p class="muted">تشخيص 28 حرفًا مع الصوت والصورة لمعرفة الحروف التي تحتاج تدريبًا.</p></div>
+      <div class="home-step"><span class="home-step-num">2</span><h3>درّب خطوة بخطوة</h3><p class="muted">جلسات تدريب بالحروف والكلمات والصور والتسجيل الصوتي والتحليل الفوري.</p></div>
+      <div class="home-step"><span class="home-step-num">3</span><h3>تابع التقدم والنجوم</h3><p class="muted">نجوم واحتفال عند الإنجاز ومتابعة مستمرة للتقدم.</p></div>
+    </div>
+    ${!state.user ? '<p class="home-save-note">💾 حفظ التقدم والاسم والنجوم والنقاط يكون بعد إنشاء الحساب — التجربة بدون تسجيل لا تحفظ شيئًا.</p>' : ''}
+  `;
+  app.appendChild(how);
+
+  const audience = document.createElement('div');
+  audience.className = 'card home-audience';
+  audience.innerHTML = `
+    <h2>للأهل والمعلمين</h2>
+    <div class="home-audience-grid">
+      <div><h3>📱 تقارير واتساب</h3><p class="muted">تقرير جاهز لولي الأمر بعد الجلسة مع تعليق المعلم.</p></div>
+      <div><h3>💬 رسائل الأهل</h3><p class="muted">ولي الأمر يرسل ملاحظته من صفحة الطالب والمعلم يرد عليها.</p></div>
+      <div><h3>⭐ تقييم ولي الأمر</h3><p class="muted">تقييم بالنجوم وملاحظة بعد كل جلسة يصل إلى المعلم.</p></div>
+      <div><h3>📁 ملف إنجاز المعلم</h3><p class="muted">شواهد وأدلة تلقائية من عمل المعلم داخل المنصة.</p></div>
+      <div><h3>🎯 خطط فردية</h3><p class="muted">خطة فردية (IEP) وجلسات أسبوعية علاجية مباشرة لكل طالب.</p></div>
+      <div><h3>🏠 تدريب منزلي</h3><p class="muted">تمارين ونجوم واحتفال يحفّز الطفل في البيت.</p></div>
+    </div>
+  `;
+  app.appendChild(audience);
+
+  const cta = document.createElement('div');
+  cta.className = 'card home-cta';
+  cta.innerHTML = `
+    <img src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-logo-icon.webp" alt="شعار منارة النطق">
+    <h2>ابدأ رحلة النطق الواضح اليوم</h2>
+    <p>${!state.user ? 'أنشئ حسابك ليُحفظ تقدم طفلك ونجومه ونقاطه، أو تابع التجربة بدون تسجيل.' : 'تقدمك ونجومك محفوظة في حسابك، أكمل التدريب من حيث توقفت.'}</p>
+    <div class="home-hero-actions" style="justify-content:center;">
+      ${!state.user ? '<button class="btn home-hero-start" id="btnRegisterCta">إنشاء حساب مجاني</button><button class="btn btn-soft" id="btnTryCta">تابع التجربة بدون تسجيل</button>' : '<button class="btn home-hero-start" id="btnTryCta">ابدأ التدريب</button>'}
+    </div>
+  `;
+  app.appendChild(cta);
+  const registerCta = cta.querySelector('#btnRegisterCta');
+  if (registerCta) registerCta.onclick = () => { state.view = 'auth'; render(); };
+  const tryCta = cta.querySelector('#btnTryCta');
+  if (tryCta) tryCta.onclick = () => { state.view = 'letter-training'; render(); };
 }
 /* ─── [END SEC-35] ─── */
 

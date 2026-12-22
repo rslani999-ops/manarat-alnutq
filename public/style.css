@@ -418,3 +418,29 @@ body.larger-text .card h3 { font-size: 22px; }
   .home-hero { flex-direction: column-reverse; text-align: center; padding: 24px 18px; }
   .home-hero-actions { justify-content: center; }
 }
+
+/* ─── الواجهة الرئيسية المطوّلة ─── */
+.home-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; margin:6px 0 26px; }
+.home-stat { background:#fff; border:1px solid var(--line); border-radius:18px; padding:18px 14px; text-align:center; }
+.home-stat strong { display:block; font-size:30px; color:#0D6E66; font-family:'Baloo Bhaijaan 2',sans-serif; }
+.home-stat span { color:var(--muted); font-size:14px; }
+.home-section-head { text-align:center; margin:10px 0 18px; }
+.home-section-head h2 { font-size:32px; color:#122A4A; margin:0 0 6px; font-family:'Baloo Bhaijaan 2',sans-serif; }
+.home-section-head p { color:var(--muted); margin:0; }
+.home-sections-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:16px; margin-bottom:26px; }
+.section-card { text-align:center; padding:16px 14px 20px; margin-bottom:0; }
+.section-card-img { width:100%; aspect-ratio:1/1; object-fit:contain; border-radius:14px; background:#fff; }
+.section-card h3 { font-size:21px; color:#122A4A; margin:10px 0 4px; }
+.section-card .btn { margin-top:10px; }
+.guest-badge { display:inline-block; background:#FEF3C7; color:#92400E; border-radius:999px; padding:3px 12px; font-size:12px; font-weight:700; margin-top:6px; }
+.home-how h2, .home-audience h2 { text-align:center; font-size:30px; color:#122A4A; margin:6px 0 20px; }
+.home-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+.home-step { text-align:center; padding:10px; }
+.home-step-num { display:inline-flex; align-items:center; justify-content:center; width:52px; height:52px; border-radius:50%; background:#0D6E66; color:#fff; font-size:24px; font-weight:800; font-family:'Baloo Bhaijaan 2',sans-serif; }
+.home-step h3 { margin:12px 0 6px; color:#122A4A; }
+.home-save-note { text-align:center; background:#FEF3C7; color:#92400E; border-radius:14px; padding:12px 16px; font-weight:700; margin:18px 0 4px; }
+.home-audience-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:8px 22px; }
+.home-audience-grid h3 { color:#0D6E66; margin:10px 0 4px; }
+.home-cta { text-align:center; background:linear-gradient(135deg,#F0FDF9,#E6F4F1); padding:36px 22px; }
+.home-cta img { width:110px; height:110px; object-fit:contain; }
+.home-cta h2 { font-size:32px; color:#122A4A; margin:10px 0 8px; }
