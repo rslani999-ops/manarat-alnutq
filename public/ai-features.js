@@ -167,14 +167,23 @@ async function saveLetterData(letter, data) {
 }/* ========================================
    🎨 توليد الصور
    ======================================== */
-async function generateWordImage(word) {
+async function generateWordImageResult(word) {
   if (!word) throw new Error('الكلمة مطلوبة');
   const response = await fetch(`${VERCEL_API_BASE}/api/ai-image`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: word })
   });
   const data = await response.json();
   if (!data.success || !data.image) throw new Error(data.message || 'لم يتم توليد صورة');
+  return data;
+}
+
+async function generateWordImage(word) {
+  const data = await generateWordImageResult(word);
   return data.image;
+}
+
+function isSavedR2ImageUrl(url) {
+  return typeof url === 'string' && url.startsWith('https://') && url.includes('.r2.dev/') && url.length < 2000;
 }
 
 async function getCachedImage(word) {
@@ -187,20 +196,31 @@ async function getCachedImage(word) {
 }
 
 async function saveImageToCache(word, imageData) {
+  // الكاش للروابط المحفوظة في R2 فقط؛ لا Base64 ولا روابط مؤقتة.
+  if (!isSavedR2ImageUrl(imageData)) return false;
   try {
     const fbDb = window.db, fbDoc = window.doc, fbSetDoc = window.setDoc;
     if (!fbDb || !fbDoc || !fbSetDoc) return false;
-    await fbSetDoc(fbDoc(fbDb, "images_cache", encodeURIComponent(word)), { word, imageUrl: imageData, createdAt: new Date().toISOString() });
+    await fbSetDoc(
+      fbDoc(fbDb, "images_cache", encodeURIComponent(word)),
+      { word, imageUrl: imageData, createdAt: new Date().toISOString() },
+      { merge: true }
+    );
     return true;
   } catch (e) { return false; }
 }
 
 async function getOrGenerateImage(word) {
   const cached = await getCachedImage(word);
-  if (cached) return { image: cached, fromCache: true };
-  const newImage = await generateWordImage(word);
-  saveImageToCache(word, newImage).catch(() => {});
-  return { image: newImage, fromCache: false };
+  if (cached) return { image: cached, fromCache: true, saved: true };
+  const data = await generateWordImageResult(word);
+  if (data.saved && isSavedR2ImageUrl(data.image)) {
+    const cachedNow = await saveImageToCache(word, data.image);
+    if (!cachedNow) safeToast('⚠️ الصورة محفوظة في R2، لكن تعذر ربطها بكاش الموقع');
+    return { image: data.image, fromCache: false, saved: true, cached: cachedNow, source: data.source };
+  }
+  safeToast('⚠️ ' + (data.message || 'تولدت الصورة لكن لم تُحفظ في الموقع'));
+  return { image: data.image, fromCache: false, saved: false, cached: false, source: data.source };
 }
 
 function showImageModal(imageUrl, word) {

@@ -102,11 +102,15 @@ service cloud.firestore {
     match /images_cache/{imageKey} {
       allow read: if true;
       // ✅ منع الطلاب من إغراق قاعدة البيانات
-      allow create: if isSignedIn() 
+      allow create, update: if isSignedIn()
         && request.resource.data.keys().hasOnly(['word', 'imageUrl', 'createdAt'])
+        && request.resource.data.word is string
+        && request.resource.data.word.size() <= 50
         && request.resource.data.imageUrl is string
-        && request.resource.data.imageUrl.size() < 500000;
-      allow update, delete: if isAdmin();
+        && request.resource.data.imageUrl.size() < 2000
+        && request.resource.data.imageUrl.matches('https://[^/]+[.]r2[.]dev/.*')
+        && request.resource.data.createdAt is string;
+      allow delete: if isAdmin();
     }
   }
 }
