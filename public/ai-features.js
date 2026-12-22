@@ -868,3 +868,23 @@ if (originalSetDoc) {
     return originalSetDoc(ref, data, options);
   };
 }
+
+/* توحيد أسماء المدارس: قتيبه وقتيبة مدرسة واحدة */
+function normalizeSchoolName(name) {
+  if (typeof name !== 'string') return name;
+  return name.trim().replace(/\s+/g, ' ')
+    .replace(/قتيبه/g, 'قتيبة')
+    .replace(/مدرسه/g, 'مدرسة')
+    .replace(/الابتدائيه/g, 'الابتدائية')
+    .replace(/إ/g, 'ا').replace(/أ/g, 'ا').replace(/آ/g, 'ا')
+    .replace(/ى/g, 'ي');
+}
+window.normalizeSchoolName = normalizeSchoolName;
+const originalUpdateDoc = window.updateDoc;
+if (originalUpdateDoc) {
+  window.updateDoc = async function(ref, data) {
+    if (data && typeof data.schoolName === 'string') data = { ...data, schoolName: normalizeSchoolName(data.schoolName) };
+    if (data && typeof data.managedSchool === 'string') data = { ...data, managedSchool: normalizeSchoolName(data.managedSchool) };
+    return originalUpdateDoc(ref, data);
+  };
+}
