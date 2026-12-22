@@ -5861,6 +5861,14 @@ async function renderAdminDashboard(app) {
   `;
   app.appendChild(summary);
 
+  // مؤشر استهلاك تخزين R2 التقديري (إضافة فقط، لا يوقف بقية اللوحة)
+  const r2UsageCard = document.createElement('div');
+  r2UsageCard.className = 'card';
+  r2UsageCard.id = 'r2UsageCard';
+  app.appendChild(r2UsageCard);
+  if (typeof window.renderR2UsageCard === 'function') window.renderR2UsageCard(r2UsageCard);
+  else r2UsageCard.remove();
+
   const controlsCard = document.createElement('div');
   controlsCard.className = 'card';
   controlsCard.innerHTML = `
