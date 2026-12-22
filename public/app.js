@@ -2746,7 +2746,7 @@ function renderVocabList(app) {
     <div class="vocab-grid">
       ${items.map(item => `
         <div class="vocab-item" onclick="speakText('${item.word}')">
-          <span class="icon">${item.icon}</span>
+          <img class="vocab-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-vocabimg-${encodeURIComponent(category)}-${encodeURIComponent(item.word)}.webp" alt="${item.word}" loading="lazy" onerror="this.outerHTML='<span class=\'icon\'>${item.icon}</span>'">
           <span class="word">${item.word}</span>
         </div>
       `).join('')}
