@@ -888,3 +888,18 @@ if (originalUpdateDoc) {
     return originalUpdateDoc(ref, data);
   };
 }
+
+/* روابط بطاقات المكتبة المعتمدة، لمؤشر استهلاك R2 في لوحة الإدارة (قراءة فقط). */
+window.MANARAT_LIBRARY_CARD_URLS = (() => {
+  const base = 'https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/';
+  const urls = [];
+  Object.entries(CORRECTED_LIBRARY_WORDS).forEach(([letter, w]) => {
+    [...w.start, ...w.middle, ...w.end].forEach(word => {
+      urls.push(base + 'manarat-card-' + encodeURIComponent(letter) + '-' + encodeURIComponent(word) + '.webp');
+    });
+  });
+  Object.entries(VOCAB_CARD_CATEGORIES).forEach(([word, category]) => {
+    urls.push(base + 'manarat-vocab-' + encodeURIComponent(category) + '-' + encodeURIComponent(word) + '.webp');
+  });
+  return [...new Set(urls)];
+})();

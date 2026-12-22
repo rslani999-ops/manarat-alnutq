@@ -4,7 +4,7 @@
   "version": "1.1.0",
   "scripts": {
     "build": "echo 'No build step required'",
-    "test": "node --test tests/image-save.test.mjs"
+    "test": "node --test tests/image-save.test.mjs tests/r2-usage.test.mjs"
   },
   "dependencies": {
     "sharp": "^0.34.0",
