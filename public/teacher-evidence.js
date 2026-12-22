@@ -346,6 +346,7 @@ async function injectParentMessageForm() {
           const tSnap = await window.getDoc(window.doc(window.db, 'users', studentData.teacherId));
           teacherEmail = tSnap.data()?.email || '';
         }
+        if (!teacherEmail) teacherEmail = 'manarat.alnutq@gmail.com';
         if (teacherEmail && window.auth?.currentUser) {
           const token = await window.auth.currentUser.getIdToken();
           await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
