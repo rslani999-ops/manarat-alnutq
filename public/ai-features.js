@@ -800,7 +800,13 @@ window.getLetterData = async function(letter) {
   const corrected = CORRECTED_LIBRARY_WORDS[letter];
   if (!corrected) return data;
   const vowels = { fatha: letter + 'َ', damma: letter + 'ُ', kasra: letter + 'ِ', sukoon: letter + 'ْ' };
-  return { ...(data || {}), words: corrected, vowels };
+  const places = { 'ب':'انطباق الشفتين','م':'انطباق الشفتين مع غنة','و':'ضم الشفتين','ف':'الشفة السفلى مع أطراف الأسنان العليا','ت':'طرف اللسان مع أصول الأسنان العليا','ث':'طرف اللسان مع أطراف الأسنان','د':'طرف اللسان مع أصول الأسنان العليا','ذ':'طرف اللسان مع أطراف الأسنان','ر':'طرف اللسان مع اللثة العليا','ز':'طرف اللسان مع الأسنان السفلى مع صفير','س':'طرف اللسان مع الأسنان السفلى مع صفير','ش':'وسط اللسان مع الحنك الأعلى','ص':'طرف اللسان مع الأسنان السفلى مع صفير وتفخيم','ض':'حافة اللسان مع الأضراس العليا','ط':'طرف اللسان مع أصول الأسنان العليا مع تفخيم','ظ':'طرف اللسان مع أطراف الأسنان مع تفخيم','ل':'طرف اللسان مع اللثة العليا','ن':'طرف اللسان مع اللثة العليا مع غنة','ج':'وسط اللسان مع الحنك الأعلى','ك':'أقصى اللسان مع الحنك','ق':'أقصى اللسان مع الحنك اللين','ي':'وسط اللسان مع الحنك الأعلى','أ':'أقصى الحلق','هـ':'أقصى الحلق','ع':'وسط الحلق','ح':'وسط الحلق','خ':'أدنى الحلق','غ':'أدنى الحلق' };
+  const sentences = [
+    'أرى ' + corrected.start[0] + '.',
+    'أحب ' + corrected.middle[0] + '.',
+    'هذا ' + corrected.end[0] + '.'
+  ];
+  return { ...(data || {}), words: corrected, vowels, place: places[letter] || (data && data.place) || '', sentences };
 };
 window.createImageButton = createImageButton;
 window.generateLetterContent = generateLetterContent;
@@ -815,3 +821,34 @@ window.buildParentMessage = buildParentMessage;
 window.safeToast = safeToast;
 
 console.log('✅ AI Features loaded — v26.0 (Full & Fixed)');
+
+
+/* بطاقات تلقائية في صفحة تدريب الحروف */
+function injectTrainingCards() {
+  const area = document.querySelector('#trainingArea');
+  if (!area) return;
+  const title = area.querySelector('h3')?.textContent || '';
+  const match = title.match(/حرف \((.+?)\)/);
+  if (!match) return;
+  const letter = match[1];
+  const corrected = CORRECTED_LIBRARY_WORDS[letter];
+  if (!corrected) return;
+  const allWords = [...corrected.start, ...corrected.middle, ...corrected.end];
+  area.querySelectorAll('span[onclick*="speakText"]').forEach(span => {
+    if (span.dataset.cardInjected) return;
+    const word = span.textContent.replace('🔊', '').trim();
+    if (!allWords.includes(word)) return;
+    span.dataset.cardInjected = '1';
+    const url = libraryCardUrl(word, letter);
+    if (!url) return;
+    const img = document.createElement('img');
+    img.src = url; img.alt = word; img.loading = 'lazy';
+    img.style.cssText = 'width:110px;max-width:100%;border-radius:14px;display:block;margin:6px auto;cursor:pointer;';
+    img.onclick = (e) => { e.stopPropagation(); showImageModal(url, word); };
+    span.style.display = 'inline-block';
+    span.style.textAlign = 'center';
+    span.appendChild(img);
+  });
+}
+const trainingCardObserver = new MutationObserver(() => injectTrainingCards());
+trainingCardObserver.observe(document.body, { childList: true, subtree: true });
