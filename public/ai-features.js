@@ -246,8 +246,14 @@ function stripHarakat(text) {
   return String(text || '').replace(/[\u064B-\u0652]/g, '');
 }
 
+const LIBRARY_CARD_LETTERS = {
+  'باب': 'ب', 'بيت': 'ب', 'بقرة': 'ب', 'جبل': 'ب', 'حبل': 'ب',
+  'سبورة': 'ب', 'عنب': 'ب', 'كلب': 'ب', 'حليب': 'ب'
+};
+
 function libraryCardUrl(word, letter) {
-  if (!letter) return null;
+  letter = letter || LIBRARY_CARD_LETTERS[stripHarakat(word)];
+  if (!letter || LIBRARY_CARD_LETTERS[stripHarakat(word)] !== letter) return null;
   return '/library/' + encodeURIComponent(letter) + '/' + encodeURIComponent(stripHarakat(word)) + '.webp';
 }
 
@@ -749,6 +755,11 @@ window.getLetterData = getLetterData;
 window.saveLetterData = saveLetterData;
 window.generateWordImage = generateWordImage;
 window.getOrGenerateImage = getOrGenerateImage;
+// تصحيح معتمد من المالك: مكتب الباء في آخرها، فكلمة الوسط هي سبورة.
+if (window.LETTER_DATABASE?.['ب']?.words?.middle) {
+  window.LETTER_DATABASE['ب'].words.middle =
+    window.LETTER_DATABASE['ب'].words.middle.map(w => stripHarakat(w) === 'مكتب' ? 'سَبُّورَة' : w);
+}
 window.createImageButton = createImageButton;
 window.generateLetterContent = generateLetterContent;
 window.createGenerateLetterButton = createGenerateLetterButton;
