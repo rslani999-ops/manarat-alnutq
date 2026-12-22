@@ -857,3 +857,14 @@ function injectTrainingCards() {
 }
 const trainingCardObserver = new MutationObserver(() => injectTrainingCards());
 trainingCardObserver.observe(document.body, { childList: true, subtree: true });
+
+/* اعتماد المعلمين: المعلم الجديد يبدأ بانتظار اعتماد الإدارة */
+const originalSetDoc = window.setDoc;
+if (originalSetDoc) {
+  window.setDoc = async function(ref, data, options) {
+    if (data && data.role === 'teacher' && !data.status) {
+      data = { ...data, status: 'pending' };
+    }
+    return originalSetDoc(ref, data, options);
+  };
+}
