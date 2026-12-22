@@ -340,6 +340,21 @@ async function injectParentMessageForm() {
       });
       card.querySelector('#parentMessageText').value = '';
       status.textContent = '✅ وصلت رسالتك للمعلم، وسيظهر رده هنا.';
+      try {
+        let teacherEmail = '';
+        if (studentData.teacherId) {
+          const tSnap = await window.getDoc(window.doc(window.db, 'users', studentData.teacherId));
+          teacherEmail = tSnap.data()?.email || '';
+        }
+        if (teacherEmail && window.auth?.currentUser) {
+          const token = await window.auth.currentUser.getIdToken();
+          await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ to: teacherEmail, studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
+          });
+        }
+      } catch (e) {}
       loadMine();
     } catch (e) { status.textContent = 'تعذر الإرسال، حاول مرة أخرى.'; }
   };
