@@ -440,10 +440,38 @@ async function injectHomeTraining() {
           });
         } catch (e) {}
       }
+      celebrate();
       area.innerHTML = '<div style="font-size:44px;">🎉⭐🏆⭐🎉</div><div style="font-size:18px;font-weight:bold;color:#065F46;">رائع! حصلت على نجمة جديدة</div>';
     };
   };
 }
+
+
+/* احتفال نجوم وبالونات يملأ الصفحة */
+function celebrate() {
+  const emojis = ['⭐', '🌟', '🎉', '🎊', '🎁', '🎈', '🏆', '✨'];
+  const layer = document.createElement('div');
+  layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:99999;overflow:hidden;';
+  document.body.appendChild(layer);
+  for (let i = 0; i < 60; i++) {
+    const el = document.createElement('div');
+    el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    const size = 22 + Math.random() * 36;
+    el.style.cssText = `position:absolute;top:-60px;left:${Math.random() * 100}%;font-size:${size}px;transition:transform ${1.8 + Math.random() * 1.6}s ease-in,opacity 2.6s;`;
+    layer.appendChild(el);
+    requestAnimationFrame(() => {
+      el.style.transform = `translateY(${window.innerHeight + 120}px) rotate(${Math.random() * 540 - 270}deg)`;
+      el.style.opacity = '0';
+    });
+  }
+  const banner = document.createElement('div');
+  banner.textContent = '🎉 أحسنت! 🌟';
+  banner.style.cssText = 'position:absolute;top:38%;left:50%;transform:translate(-50%,-50%) scale(0.6);background:linear-gradient(135deg,#F59E0B,#F97316);color:white;font-size:34px;font-weight:bold;padding:18px 40px;border-radius:50px;box-shadow:0 12px 40px rgba(0,0,0,0.3);transition:transform 0.35s;white-space:nowrap;';
+  layer.appendChild(banner);
+  requestAnimationFrame(() => { banner.style.transform = 'translate(-50%,-50%) scale(1)'; });
+  setTimeout(() => layer.remove(), 3600);
+}
+window.celebrate = celebrate;
 
 /* نجوم تحفيزية داخل الجلسة مع الحفاظ على شكلها */
 function injectSessionStars() {
@@ -457,6 +485,7 @@ function injectSessionStars() {
     star.onclick = (e) => {
       e.stopPropagation();
       star.textContent = ' 🌟';
+      celebrate();
       star.style.transform = 'scale(1.4)';
       setTimeout(() => { star.style.transform = 'scale(1)'; }, 300);
     };
