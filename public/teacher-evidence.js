@@ -1,0 +1,219 @@
+/* ملف إنجاز المعلم: إضافة شواهد صورة/فيديو مباشرة إلى R2 المجاني.
+   الروابط والمرفقات الحالية تبقى كما هي؛ هذا الملف يضيف فقط. */
+const EVIDENCE_R2_UPLOAD = 'https://manarat-api-v3.rslani999.workers.dev/api/r2-upload';
+const EVIDENCE_R2_PUBLIC = 'https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev';
+const EVIDENCE_MAX_IMAGE = 5 * 1024 * 1024;
+const EVIDENCE_MAX_VIDEO = 25 * 1024 * 1024;
+
+function evidenceToast(msg) {
+  if (typeof window.showToast === 'function') window.showToast(msg);
+  else alert(msg);
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadEvidence(standardId, file, title) {
+  const user = window.state?.user;
+  if (!user?.uid) throw new Error('يجب تسجيل الدخول أولًا');
+  const isVideo = file.type.startsWith('video/');
+  const isImage = file.type.startsWith('image/');
+  if (!isVideo && !isImage) throw new Error('اختر صورة أو فيديو فقط');
+  if (isImage && file.size > EVIDENCE_MAX_IMAGE) throw new Error('الصورة أكبر من 5MB، صغّرها وحاول مرة أخرى');
+  if (isVideo && file.size > EVIDENCE_MAX_VIDEO) throw new Error('الفيديو أكبر من 25MB، قصّره وحاول مرة أخرى');
+  const ext = (file.name.split('.').pop() || (isVideo ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const fileName = `teacher-evidence-${user.uid}-${standardId}-${Date.now()}.${ext}`;
+  const base64 = await fileToBase64(file);
+  const res = await fetch(EVIDENCE_R2_UPLOAD, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName, base64 })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.success) throw new Error('تعذر حفظ الشاهد في R2، حاول مرة أخرى');
+  const url = `${EVIDENCE_R2_PUBLIC}/${fileName}`;
+  await window.addDoc(window.collection(window.db, 'teacher_files'), {
+    teacherId: user.uid,
+    standardId,
+    name: title || file.name,
+    url,
+    type: isVideo ? 'video' : 'image',
+    uploadedAt: new Date().toISOString()
+  });
+  return url;
+}
+
+function injectEvidenceUpload(card) {
+  if (card.querySelector('.evidence-upload-box')) return;
+  const standardId = Number(card.id.replace('standardCard_', ''));
+  if (!standardId) return;
+  const box = document.createElement('div');
+  box.className = 'evidence-upload-box';
+  box.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;background:#FFFBEB;border:1.5px dashed #F59E0B;border-radius:10px;padding:10px;';
+  box.innerHTML = `
+    <strong style="font-size:13px;color:#92400E;">📸 إضافة شاهد صورة أو فيديو:</strong>
+    <input type="text" class="evidence-title" placeholder="عنوان الشاهد" style="flex-grow:1;min-width:160px;padding:6px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;">
+    <input type="file" class="evidence-file" accept="image/*,video/*" style="font-size:12px;max-width:220px;">
+    <button class="btn btn-soft btn-sm evidence-save" style="border-radius:20px;">رفع الشاهد</button>
+    <span class="evidence-status" style="font-size:12px;color:#6B7A99;"></span>
+    <span style="font-size:11px;color:#92400E;width:100%;">الحد الأقصى: صورة 5MB، فيديو 25MB، والحفظ في R2 المجاني.</span>`;
+  const filesList = card.querySelector(`#filesList_${standardId}`);
+  if (filesList) card.insertBefore(box, filesList);
+  else card.appendChild(box);
+  const btn = box.querySelector('.evidence-save');
+  btn.onclick = async () => {
+    const file = box.querySelector('.evidence-file').files[0];
+    const title = box.querySelector('.evidence-title').value.trim();
+    const status = box.querySelector('.evidence-status');
+    if (!file) return evidenceToast('❌ اختر صورة أو فيديو أولًا');
+    btn.disabled = true; status.textContent = '⏳ جاري الرفع والحفظ...';
+    try {
+      await uploadEvidence(standardId, file, title);
+      evidenceToast('✅ تم حفظ الشاهد في ملف إنجازك');
+      status.textContent = '✅ تم الحفظ، حدّث الصفحة لعرضه في القائمة';
+    } catch (e) {
+      evidenceToast('❌ ' + e.message);
+      status.textContent = '';
+    }
+    btn.disabled = false;
+  };
+}
+
+function enhanceEvidenceList() {
+  document.querySelectorAll('[id^="filesList_"] a').forEach(a => {
+    if (a.dataset.enhanced) return;
+    const url = a.href || '';
+    if (!url.includes('.r2.dev/')) return;
+    a.dataset.enhanced = '1';
+    const row = a.parentElement;
+    if (/\.(png|jpe?g|webp|gif)(\?|$)/i.test(url)) {
+      const img = document.createElement('img');
+      img.src = url; img.loading = 'lazy';
+      img.style.cssText = 'width:90px;border-radius:8px;cursor:pointer;';
+      img.onclick = () => window.open(url, '_blank');
+      row.prepend(img);
+    } else if (/\.(mp4|webm|mov)(\?|$)/i.test(url)) {
+      const video = document.createElement('video');
+      video.src = url; video.controls = true; video.preload = 'metadata';
+      video.style.cssText = 'width:220px;max-width:100%;border-radius:8px;';
+      row.prepend(video);
+    }
+  });
+}
+
+const evidenceObserver = new MutationObserver(() => {
+  document.querySelectorAll('[id^="standardCard_"]').forEach(injectEvidenceUpload);
+  enhanceEvidenceList();
+});
+evidenceObserver.observe(document.body, { childList: true, subtree: true });
+
+/* الشواهد التلقائية من عمل المعلم الفعلي في الموقع */
+async function buildAutoEvidences() {
+  const user = window.state?.user;
+  if (!user?.uid || !window.db) return null;
+  const sessions = [];
+  try {
+    const snap = await window.getDocs(window.query(
+      window.collection(window.db, 'sessions'),
+      window.where('teacherId', '==', user.uid)
+    ));
+    snap.forEach(d => sessions.push({ id: d.id, ...d.data() }));
+  } catch (e) { console.warn('auto evidence sessions', e); }
+  let studentCount = 0;
+  try {
+    const snap = await window.getDocs(window.query(
+      window.collection(window.db, 'users'),
+      window.where('teacherId', '==', user.uid),
+      window.where('role', '==', 'student')
+    ));
+    studentCount = snap.size;
+  } catch (e) { console.warn('auto evidence students', e); }
+
+  const byType = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const letters = new Set();
+  let evaluated = 0, successSum = 0, withRecommendations = 0, withRecordings = 0;
+  const perStudent = {};
+  sessions.forEach(s => {
+    if (byType[s.sessionType] !== undefined) byType[s.sessionType]++;
+    if (s.letter) letters.add(s.letter);
+    if (s.evaluation && s.evaluation !== 'none') { evaluated++; successSum += s.successRate || 0; }
+    if (s.recommendations) withRecommendations++;
+    if (s.beforeAudio || s.afterAudio || s.audioBefore || s.audioAfter) withRecordings++;
+    if (s.studentId && typeof s.successRate === 'number') {
+      (perStudent[s.studentId] = perStudent[s.studentId] || []).push(s);
+    }
+  });
+  let improved = 0;
+  Object.values(perStudent).forEach(list => {
+    const sorted = list.sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
+    if (sorted.length > 1 && sorted[sorted.length - 1].successRate > sorted[0].successRate) improved++;
+  });
+  const avg = evaluated ? Math.round(successSum / evaluated) : 0;
+  const typeNames = { 1: 'الحرف مجردًا', 2: 'الحرف مع الحركات', 3: 'الحرف في كلمات', 4: 'الحرف في جمل', 5: 'الثروة اللغوية' };
+  const typeDetail = Object.keys(byType).map(k => `${typeNames[k]}: ${byType[k]}`).join('، ');
+
+  return {
+    stats: { studentCount, totalSessions: sessions.length, evaluated, avg, letters: letters.size, improved },
+    byStandard: {
+      1: [{ title: 'سجل تنفيذ الجلسات الفردية', detail: `${sessions.length} جلسة موثقة لعدد ${studentCount} طالبًا` }],
+      3: [{ title: 'تقارير وتوصيات أولياء الأمور', detail: `${withRecommendations} جلسة موثقة بتوصيات ومتابعة منزلية` }],
+      4: [{ title: 'تنويع استراتيجيات تدريب النطق', detail: typeDetail }],
+      5: [{ title: 'تحسن نتائج المتعلمين', detail: `متوسط الإتقان ${avg}%، و${improved} طالب تحسن بين أول وآخر جلسة مقيمة` }],
+      6: [{ title: 'إعداد وتنفيذ خطط التعلم', detail: `${sessions.length} جلسة بأهداف موثقة على ${letters.size} حرفًا` }],
+      7: [
+        { title: 'منصة منارة النطق — مجهود شخصي', detail: 'منصة من تصميم وتطوير المعلم كمعلم تدريبات نطق: تشخيص، تدريب حروف وحركات وكلمات وجمل، ثروة لغوية، ألعاب تفاعلية، ذكاء اصطناعي، ومكتبة بطاقات مصورة' },
+        { title: 'توظيف التسجيل الصوتي في التدريب', detail: `${withRecordings} جلسة فيها تسجيل قبل أو بعد التدريب` }
+      ],
+      8: [{ title: 'تهيئة بيئة تعليمية محفزة', detail: 'بطاقات مصورة ملونة وألعاب تفاعلية وملفات إنجاز رقمية للطلاب داخل المنصة' }],
+      9: [{ title: 'إدارة الجلسات الفردية وتوثيقها', detail: `${sessions.length} جلسة مرقمة وموثقة بالتاريخ والهدف والتقييم` }],
+      10: [{ title: 'تحليل نتائج المتعلمين', detail: `${evaluated} جلسة مقيمة، متوسط الإتقان ${avg}%، ومتابعة تحسن ${improved} طالب` }],
+      11: [{ title: 'تنوع أساليب التقويم', detail: 'تقويم قبلي وبعدي بالتسجيل الصوتي، تقييم كل جلسة ونسبة نجاح، وملفات إنجاز فردية للطلاب' }]
+    }
+  };
+}
+
+let autoEvidenceDone = false;
+async function injectAutoEvidences() {
+  if (autoEvidenceDone) return;
+  const firstCard = document.querySelector('[id^="standardCard_"]');
+  if (!firstCard) return;
+  autoEvidenceDone = true;
+  const data = await buildAutoEvidences();
+  if (!data) { autoEvidenceDone = false; return; }
+  Object.entries(data.byStandard).forEach(([standardId, items]) => {
+    const box = document.querySelector(`#autoEvidenceBox_${standardId}`);
+    if (!box || box.querySelector('.auto-evidence-extra')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'auto-evidence-extra';
+    wrap.innerHTML = items.map(item => `
+      <div style="background:#ECFDF5;border:1px solid #6EE7B7;padding:10px 12px;border-radius:8px;margin-top:8px;">
+        <div style="font-weight:bold;font-size:13px;color:#065F46;">⚡ ${item.title}</div>
+        <div style="font-size:12px;color:#475569;margin-top:2px;">${item.detail}</div>
+      </div>`).join('');
+    box.appendChild(wrap);
+  });
+  // اقتراحات شواهد عند دخول صفحة الشواهد
+  const header = document.querySelector('#autoEvidenceSummaryArea');
+  if (header && !document.querySelector('#evidenceSuggestions')) {
+    const suggestions = [];
+    if (data.stats.improved > 0) suggestions.push(`عندك ${data.stats.improved} طالب تحسن نطقه: وثّق إنجازًا واحدًا بصورة أو فيديو قصير في معيار تحسين نتائج المتعلمين.`);
+    suggestions.push('أضف صورة من بيئة التدريب أو الوسائل المستخدمة في معيار تهيئة البيئة التعليمية.');
+    suggestions.push('أضف شهادة حضور أو تقرير زيارة تبادلية في معيار التفاعل مع المجتمع المحلي إن توفرت.');
+    const box = document.createElement('div');
+    box.id = 'evidenceSuggestions';
+    box.className = 'card';
+    box.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin-bottom:15px;';
+    box.innerHTML = `<h3 style="color:#92400E;margin:0 0 8px 0;">💡 اقتراحات لاستكمال شواهدك</h3>` +
+      suggestions.map(s => `<div style="font-size:13px;color:#78350F;margin-bottom:6px;">• ${s}</div>`).join('');
+    header.after(box);
+  }
+}
+
+const autoObserver = new MutationObserver(() => { injectAutoEvidences(); });
+autoObserver.observe(document.body, { childList: true, subtree: true });
