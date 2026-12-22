@@ -494,3 +494,51 @@ function injectSessionStars() {
 }
 const studentFunObserver = new MutationObserver(() => { injectHomeTraining(); injectSessionStars(); });
 studentFunObserver.observe(document.body, { childList: true, subtree: true });
+
+/* إحصائيات الإدارة ومدير المدرسة + نسخة احتياطية */
+let adminStatsDone = false;
+async function injectAdminStats() {
+  const view = window.state?.view;
+  if (adminStatsDone || (view !== 'admin-dashboard' && view !== 'school-dashboard') || !window.state?.user?.uid) return;
+  const app = document.querySelector('#app') || document.body;
+  if (document.querySelector('#adminStatsCard')) return;
+  adminStatsDone = true;
+  const users = [], sessions = [];
+  try {
+    const uSnap = await window.getDocs(window.collection(window.db, 'users'));
+    uSnap.forEach(d => users.push({ id: d.id, ...d.data() }));
+    const sSnap = await window.getDocs(window.collection(window.db, 'sessions'));
+    sSnap.forEach(d => sessions.push({ id: d.id, ...d.data() }));
+  } catch (e) { adminStatsDone = false; return; }
+  const teachers = users.filter(u => u.role === 'teacher');
+  const students = users.filter(u => u.role === 'student');
+  const pending = teachers.filter(u => u.status === 'pending');
+  const evaluated = sessions.filter(s => typeof s.successRate === 'number');
+  const avg = evaluated.length ? Math.round(evaluated.reduce((a, s) => a + s.successRate, 0) / evaluated.length) : 0;
+  const card = document.createElement('div');
+  card.id = 'adminStatsCard';
+  card.className = 'card';
+  card.style.cssText = 'border:2px solid #7C3AED;background:#F5F3FF;margin:15px 0;';
+  card.innerHTML = `
+    <h3 style="color:#5B21B6;margin:0 0 10px 0;">📊 إحصائيات المنصة</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;text-align:center;">
+      <div style="background:white;border-radius:12px;padding:14px;"><div style="font-size:26px;font-weight:bold;color:#7C3AED;">${teachers.length}</div><div style="font-size:13px;">معلم</div></div>
+      <div style="background:white;border-radius:12px;padding:14px;"><div style="font-size:26px;font-weight:bold;color:#7C3AED;">${students.length}</div><div style="font-size:13px;">طالب</div></div>
+      <div style="background:white;border-radius:12px;padding:14px;"><div style="font-size:26px;font-weight:bold;color:#7C3AED;">${sessions.length}</div><div style="font-size:13px;">جلسة</div></div>
+      <div style="background:white;border-radius:12px;padding:14px;"><div style="font-size:26px;font-weight:bold;color:#7C3AED;">${avg}%</div><div style="font-size:13px;">متوسط الإتقان</div></div>
+      <div style="background:white;border-radius:12px;padding:14px;"><div style="font-size:26px;font-weight:bold;color:#F59E0B;">${pending.length}</div><div style="font-size:13px;">معلم بانتظار الاعتماد</div></div>
+    </div>
+    ${pending.length ? '<div style="margin-top:10px;font-size:13px;color:#92400E;">بانتظار الاعتماد: ' + pending.map(u => u.fullName || u.email || '').join('، ') + '</div>' : ''}
+    <button id="backupBtn" class="btn btn-sm" style="background:#7C3AED;color:white;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;margin-top:14px;">⬇️ تنزيل نسخة احتياطية (JSON)</button>`;
+  app.prepend(card);
+  card.querySelector('#backupBtn').onclick = () => {
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), users, sessions }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'manarat-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+}
+const adminStatsObserver = new MutationObserver(() => injectAdminStats());
+adminStatsObserver.observe(document.body, { childList: true, subtree: true });
