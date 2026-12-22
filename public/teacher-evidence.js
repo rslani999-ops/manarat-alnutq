@@ -217,3 +217,68 @@ async function injectAutoEvidences() {
 
 const autoObserver = new MutationObserver(() => { injectAutoEvidences(); });
 autoObserver.observe(document.body, { childList: true, subtree: true });
+
+/* لوحة متابعة المعلم وتقرير ولي الأمر */
+let followUpDone = false;
+async function injectTeacherFollowUp() {
+  if (followUpDone) return;
+  const anchor = document.querySelector('#btnTeacherAchievement');
+  if (!anchor || !window.state?.user?.uid || !window.db) return;
+  followUpDone = true;
+  const uid = window.state.user.uid;
+  const students = [], sessions = [];
+  try {
+    const sSnap = await window.getDocs(window.query(window.collection(window.db, 'users'), window.where('teacherId', '==', uid), window.where('role', '==', 'student')));
+    sSnap.forEach(d => students.push({ id: d.id, ...d.data() }));
+    const sessSnap = await window.getDocs(window.query(window.collection(window.db, 'sessions'), window.where('teacherId', '==', uid)));
+    sessSnap.forEach(d => sessions.push({ id: d.id, ...d.data() }));
+  } catch (e) { followUpDone = false; return; }
+
+  const now = Date.now(), week = 7 * 24 * 60 * 60 * 1000;
+  const lastByStudent = {}, weakLetters = {};
+  let unevaluated = 0;
+  sessions.forEach(s => {
+    const t = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+    if (!lastByStudent[s.studentId] || t > lastByStudent[s.studentId]) lastByStudent[s.studentId] = t;
+    if (!s.evaluation || s.evaluation === 'none') unevaluated++;
+    if (s.letter && typeof s.successRate === 'number' && s.successRate < 60) weakLetters[s.letter] = (weakLetters[s.letter] || 0) + 1;
+  });
+  const inactive = students.filter(st => !lastByStudent[st.id] || now - lastByStudent[st.id] > week);
+  const weakList = Object.entries(weakLetters).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([l, c]) => `${l} (${c})`).join('، ') || 'لا يوجد';
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.cssText = 'border:2px solid #0EA5E9;background:#F0F9FF;margin:15px 0;';
+  card.innerHTML = `
+    <h3 style="color:#075985;margin:0 0 10px 0;">📌 متابعة سريعة</h3>
+    <div style="font-size:14px;line-height:2;">
+      <div>👥 طلابي: <b>${students.length}</b> — جلسات موثقة: <b>${sessions.length}</b></div>
+      <div>⏰ لم يتدربوا من أسبوع: <b>${inactive.length}</b>${inactive.length ? ' — ' + inactive.slice(0, 5).map(s => s.fullName || 'طالب').join('، ') : ''}</div>
+      <div>📝 جلسات ناقصة التقييم: <b>${unevaluated}</b></div>
+      <div>🔤 حروف تحتاج تركيزًا: <b>${weakList}</b></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <select id="parentReportStudent" style="padding:10px;border-radius:10px;border:1px solid #BAE6FD;flex:1;min-width:160px;">
+        ${students.map(s => `<option value="${s.id}">${s.fullName || 'طالب'}</option>`).join('')}
+      </select>
+      <button id="parentReportBtn" class="btn btn-sm" style="background:#25D366;color:white;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">📱 تقرير ولي الأمر واتساب</button>
+    </div>`;
+  anchor.closest('.card')?.after(card) || anchor.after(card);
+
+  card.querySelector('#parentReportBtn').onclick = () => {
+    const id = card.querySelector('#parentReportStudent').value;
+    const student = students.find(s => s.id === id);
+    const mine = sessions.filter(s => s.studentId === id).sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
+    const evaluated = mine.filter(s => typeof s.successRate === 'number');
+    const avg = evaluated.length ? Math.round(evaluated.reduce((a, s) => a + s.successRate, 0) / evaluated.length) : 0;
+    const letters = [...new Set(mine.map(s => s.letter).filter(Boolean))].join('، ') || '—';
+    const last = mine[mine.length - 1];
+    const text = `السلام عليكم، تقرير متابعة نطق الطالب ${student?.fullName || ''} من منارة النطق:\n` +
+      `عدد الجلسات: ${mine.length}\nالحروف المدربة: ${letters}\nمتوسط الإتقان: ${avg}%\n` +
+      (last?.recommendations ? `توصية المتابعة المنزلية: ${last.recommendations}\n` : '') +
+      `شكرًا لتعاونكم في تدريب ابنكم في المنزل.`;
+    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  };
+}
+const followUpObserver = new MutationObserver(() => injectTeacherFollowUp());
+followUpObserver.observe(document.body, { childList: true, subtree: true });
