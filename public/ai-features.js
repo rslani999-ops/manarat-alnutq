@@ -793,6 +793,15 @@ if (window.VOCAB_CATEGORIES_DATA) {
     window.VOCAB_CATEGORIES_DATA[cat] = window.VOCAB_CATEGORIES_DATA[cat].map(w => vocabReplacements[w] || w);
   });
 }
+// الكلمات المصححة المعتمدة تتقدم على بيانات Firestore القديمة في جلسات الحروف.
+const originalGetLetterData = window.getLetterData;
+window.getLetterData = async function(letter) {
+  const data = originalGetLetterData ? await originalGetLetterData(letter) : null;
+  const corrected = CORRECTED_LIBRARY_WORDS[letter];
+  if (!corrected) return data;
+  const vowels = { fatha: letter + 'َ', damma: letter + 'ُ', kasra: letter + 'ِ', sukoon: letter + 'ْ' };
+  return { ...(data || {}), words: corrected, vowels };
+};
 window.createImageButton = createImageButton;
 window.generateLetterContent = generateLetterContent;
 window.createGenerateLetterButton = createGenerateLetterButton;
