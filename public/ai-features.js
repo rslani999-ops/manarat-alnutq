@@ -797,7 +797,7 @@ if (window.VOCAB_CATEGORIES_DATA) {
 const originalGetLetterData = window.getLetterData;
 window.getLetterData = async function(letter) {
   const data = originalGetLetterData ? await originalGetLetterData(letter) : null;
-  const corrected = CORRECTED_LIBRARY_WORDS[letter];
+  const corrected = CORRECTED_LIBRARY_WORDS[letter === 'هـ' ? 'ه' : letter];
   if (!corrected) return data;
   const vowels = { fatha: letter + 'َ', damma: letter + 'ُ', kasra: letter + 'ِ', sukoon: letter + 'ْ' };
   const places = { 'ب':'انطباق الشفتين','م':'انطباق الشفتين مع غنة','و':'ضم الشفتين','ف':'الشفة السفلى مع أطراف الأسنان العليا','ت':'طرف اللسان مع أصول الأسنان العليا','ث':'طرف اللسان مع أطراف الأسنان','د':'طرف اللسان مع أصول الأسنان العليا','ذ':'طرف اللسان مع أطراف الأسنان','ر':'طرف اللسان مع اللثة العليا','ز':'طرف اللسان مع الأسنان السفلى مع صفير','س':'طرف اللسان مع الأسنان السفلى مع صفير','ش':'وسط اللسان مع الحنك الأعلى','ص':'طرف اللسان مع الأسنان السفلى مع صفير وتفخيم','ض':'حافة اللسان مع الأضراس العليا','ط':'طرف اللسان مع أصول الأسنان العليا مع تفخيم','ظ':'طرف اللسان مع أطراف الأسنان مع تفخيم','ل':'طرف اللسان مع اللثة العليا','ن':'طرف اللسان مع اللثة العليا مع غنة','ج':'وسط اللسان مع الحنك الأعلى','ك':'أقصى اللسان مع الحنك','ق':'أقصى اللسان مع الحنك اللين','ي':'وسط اللسان مع الحنك الأعلى','أ':'أقصى الحلق','هـ':'أقصى الحلق','ع':'وسط الحلق','ح':'وسط الحلق','خ':'أدنى الحلق','غ':'أدنى الحلق' };
@@ -831,7 +831,7 @@ function injectTrainingCards() {
   const match = title.match(/حرف \((.+?)\)/);
   if (!match) return;
   const letter = match[1];
-  const corrected = CORRECTED_LIBRARY_WORDS[letter];
+  const corrected = CORRECTED_LIBRARY_WORDS[letter === 'هـ' ? 'ه' : letter];
   if (!corrected) return;
   const allWords = [...corrected.start, ...corrected.middle, ...corrected.end];
   area.querySelectorAll('span[onclick*="speakText"]').forEach(span => {
