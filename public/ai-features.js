@@ -254,7 +254,7 @@ const LIBRARY_CARD_LETTERS = {
 function libraryCardUrl(word, letter) {
   letter = letter || LIBRARY_CARD_LETTERS[stripHarakat(word)];
   if (!letter || LIBRARY_CARD_LETTERS[stripHarakat(word)] !== letter) return null;
-  return '/library/' + encodeURIComponent(letter) + '/' + encodeURIComponent(stripHarakat(word)) + '.webp';
+  return 'https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-card-' + encodeURIComponent(letter) + '-' + encodeURIComponent(stripHarakat(word)) + '.webp';
 }
 
 function createImageButton(word, letter) {
