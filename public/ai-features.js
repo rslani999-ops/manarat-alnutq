@@ -661,7 +661,24 @@ function createShortStoryButton(sessionData, studentData) {
    ======================================== */
 async function generateProgressAnalysis(studentData, sessionsData) {
   if (!sessionsData || sessionsData.length === 0) throw new Error('لا توجد جلسات لتحليلها');
-  const prompt = `تحليل تقدم الطالب (${studentData.fullName}).`;
+  const sorted = [...sessionsData].sort((a,b)=>(a.sessionNumber||0)-(b.sessionNumber||0));
+  const evaluated = sorted.filter(s=>typeof s.successRate==='number');
+  const avg = evaluated.length ? Math.round(evaluated.reduce((a,s)=>a+s.successRate,0)/evaluated.length) : null;
+  const byLetter = {};
+  evaluated.forEach(s=>{ if(s.letter){ (byLetter[s.letter]=byLetter[s.letter]||[]).push(s.successRate); } });
+  const letterAvg = Object.entries(byLetter).map(([l,v])=>`${l}: ${Math.round(v.reduce((a,b)=>a+b,0)/v.length)}% (${v.length} جلسة)`).join('، ');
+  const weakest = Object.entries(byLetter).map(([l,v])=>[l,Math.round(v.reduce((a,b)=>a+b,0)/v.length)]).sort((a,b)=>a[1]-b[1]).slice(0,3).map(x=>`${x[0]} ${x[1]}%`).join('، ');
+  const lines = sorted.slice(-15).map(s=>`- جلسة ${s.sessionNumber||''} حرف ${s.letter||''} نوع ${s.sessionType||s.type||''} نجاح ${typeof s.successRate==='number'?s.successRate+'%':'غير مقيّمة'} تقييم ${s.evaluation||''}`).join('\n');
+  const diag = studentData.diagnostic ? JSON.stringify(studentData.diagnostic).slice(0,500) : 'غير متوفر';
+  const prompt = `أنت خبير تدريبات نطق. حلل تقدم الطالب اعتمادًا فقط على البيانات الحقيقية التالية، ولا تفترض عمرًا أو مستوى أو نتائج غير مذكورة، وإذا نقصت معلومة قل إنها غير متوفرة.
+الطالب: ${studentData.fullName}
+عدد الجلسات: ${sorted.length}، المقيّمة: ${evaluated.length}، متوسط النجاح: ${avg===null?'غير متوفر':avg+'%'}
+متوسط كل حرف: ${letterAvg||'غير متوفر'}
+أضعف الحروف: ${weakest||'غير متوفر'}
+التشخيص: ${diag}
+آخر الجلسات:
+${lines}
+اكتب: ملخص التقدم بالأرقام، الحروف المتقنة، الحروف المحتاجة تدريب، خطة الجلسات القادمة، وتوصية لولي الأمر.`;
   return await callAI(prompt, 'progress-analysis');
 }
 
