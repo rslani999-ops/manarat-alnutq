@@ -242,7 +242,36 @@ function showImageModal(imageUrl, word) {
   };
 }
 
-function createImageButton(word) {
+function stripHarakat(text) {
+  return String(text || '').replace(/[\u064B-\u0652]/g, '');
+}
+
+function libraryCardUrl(word, letter) {
+  if (!letter) return null;
+  return '/library/' + encodeURIComponent(letter) + '/' + encodeURIComponent(stripHarakat(word)) + '.webp';
+}
+
+function createImageButton(word, letter) {
+  // صورة المكتبة المعتمدة تظهر تلقائيًا؛ زر التوليد يبقى احتياطيًا عند غيابها.
+  const cardUrl = libraryCardUrl(word, letter);
+  if (cardUrl) {
+    const wrap = document.createElement('span');
+    wrap.style.cssText = 'display:inline-block;text-align:center;';
+    const img = document.createElement('img');
+    img.src = cardUrl;
+    img.alt = word;
+    img.loading = 'lazy';
+    img.style.cssText = 'width:120px;max-width:100%;border-radius:14px;cursor:pointer;display:block;';
+    img.title = 'اضغط للتكبير';
+    img.onclick = (e) => { e.stopPropagation(); showImageModal(cardUrl, word); };
+    img.onerror = () => { wrap.replaceWith(createGenerateImageButton(word)); };
+    wrap.appendChild(img);
+    return wrap;
+  }
+  return createGenerateImageButton(word);
+}
+
+function createGenerateImageButton(word) {
   const btn = document.createElement('button');
   btn.style.cssText = 'background:linear-gradient(135deg, #7C3AED, #A855F7);color:white;border:none;border-radius:20px;padding:6px 14px;font-weight:bold;cursor:pointer;font-size:12px;';
   btn.innerHTML = `🖼️ صورة`;
