@@ -560,3 +560,30 @@ async function injectAdminStats() {
 }
 const adminStatsObserver = new MutationObserver(() => injectAdminStats());
 adminStatsObserver.observe(document.body, { childList: true, subtree: true });
+
+/* نافذة رسائل أولياء الأمور داخل كل جلسة */
+let sessionMessagesDone = false;
+async function injectSessionParentMessages() {
+  if (sessionMessagesDone || !window.state?.currentSession || !window.state?.user?.uid) return;
+  if (document.querySelector('#sessionParentMessages')) return;
+  sessionMessagesDone = true;
+  const msgs = [];
+  try {
+    const snap = await window.getDocs(window.query(window.collection(window.db, 'parent_messages'), window.where('teacherId', '==', window.state.user.uid)));
+    snap.forEach(d => msgs.push({ id: d.id, ...d.data() }));
+  } catch (e) { sessionMessagesDone = false; return; }
+  const fresh = msgs.filter(m => m.status === 'new').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  if (!fresh.length) return;
+  const card = document.createElement('div');
+  card.id = 'sessionParentMessages';
+  card.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;max-width:480px;margin:auto;z-index:9999;background:#FFFBEB;border:2px solid #F59E0B;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,0.2);';
+  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;">
+      <b style="color:#92400E;">🔔 رسائل أولياء الأمور (${fresh.length} جديدة)</b>
+      <button id="closeSessionMsgs" style="background:none;border:none;font-size:18px;cursor:pointer;">✕</button></div>
+    ${fresh.slice(0, 3).map(m => `<div style="background:white;border-radius:10px;padding:10px;margin-top:8px;font-size:14px;"><b>${m.studentName || ''}</b> — ولي الأمر: ${m.parentName || ''}<br>💬 ${m.message || ''}</div>`).join('')}
+    <div style="font-size:12px;color:#92400E;margin-top:8px;">الرد من لوحة المعلم في بطاقة رسائل أولياء الأمور.</div>`;
+  document.body.appendChild(card);
+  card.querySelector('#closeSessionMsgs').onclick = () => card.remove();
+}
+const sessionMsgsObserver = new MutationObserver(() => injectSessionParentMessages());
+sessionMsgsObserver.observe(document.body, { childList: true, subtree: true });
