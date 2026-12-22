@@ -1,0 +1,13 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Dependencies and local tooling
+node_modules/
+.vercel/
+.wrangler/
+
+# Logs and operating-system files
+*.log
+.DS_Store
