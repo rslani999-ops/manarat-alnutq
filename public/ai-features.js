@@ -260,7 +260,10 @@ function libraryCardUrl(word, letter) {
     }
   }
   letter = letter || LIBRARY_CARD_LETTERS[plain];
-  if (letter && LIBRARY_CARD_LETTERS[plain] === letter) {
+  const normalizedLetter = letter === 'هـ' ? 'ه' : letter;
+  const letterWords = normalizedLetter && typeof CORRECTED_LIBRARY_WORDS !== 'undefined' ? CORRECTED_LIBRARY_WORDS[normalizedLetter] : null;
+  if (normalizedLetter && (LIBRARY_CARD_LETTERS[plain] === normalizedLetter || (letterWords && [...letterWords.start, ...letterWords.middle, ...letterWords.end].includes(plain)))) {
+    letter = normalizedLetter;
     return 'https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-card-' + encodeURIComponent(letter) + '-' + encodeURIComponent(plain) + '.webp';
   }
   const category = VOCAB_CARD_CATEGORIES[plain];
