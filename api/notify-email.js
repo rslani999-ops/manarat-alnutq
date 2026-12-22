@@ -31,5 +31,6 @@ export default async function handler(req, res) {
       text: 'وصلتك رسالة جديدة في منارة النطق.\n\nالطالب: ' + (studentName || '') + '\nولي الأمر: ' + (parentName || '') + '\nالرسالة: ' + message + '\n\nافتح لوحة المعلم للرد: https://manarat-alnutq.vercel.app'
     })
   });
-  return res.status(response.ok ? 200 : 502).json({ success: response.ok });
+  const detail = await response.json().catch(() => ({}));
+  return res.status(response.ok ? 200 : 502).json({ success: response.ok, message: detail.message || detail.name || '' });
 }

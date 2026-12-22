@@ -349,11 +349,13 @@ async function injectParentMessageForm() {
         if (!teacherEmail) teacherEmail = 'manarat.alnutq@gmail.com';
         if (teacherEmail && window.auth?.currentUser) {
           const token = await window.auth.currentUser.getIdToken();
-          await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
+          const notifyRes = await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
             body: JSON.stringify({ to: teacherEmail, studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
           });
+          const notifyData = await notifyRes.json().catch(() => ({}));
+          status.textContent += notifyData.success ? ' وتم إرسال إشعار الإيميل للمعلم.' : ' (إشعار الإيميل: ' + (notifyData.message || notifyRes.status) + ')';
         }
       } catch (e) {}
       loadMine();
