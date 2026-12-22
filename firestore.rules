@@ -13,7 +13,7 @@ service cloud.firestore {
     }
     
     function isTeacher() { 
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUser(request.auth.uid).role == 'teacher'; 
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUser(request.auth.uid).role == 'teacher' && (!('status' in getUser(request.auth.uid)) || getUser(request.auth.uid).status == 'approved'); 
     }
     
     function isSchoolManager() {
@@ -31,12 +31,12 @@ service cloud.firestore {
       
       allow update: if isSignedIn() && (
         isAdmin() || 
-        (request.auth.uid == userId && !('role' in request.resource.data.diff(resource.data).affectedKeys()) && !('managedSchool' in request.resource.data.diff(resource.data).affectedKeys())) ||
+        (request.auth.uid == userId && !('role' in request.resource.data.diff(resource.data).affectedKeys()) && !('managedSchool' in request.resource.data.diff(resource.data).affectedKeys()) && !('status' in request.resource.data.diff(resource.data).affectedKeys())) ||
         (isTeacher() && resource.data.teacherId == request.auth.uid && !('role' in request.resource.data.diff(resource.data).affectedKeys()) && !('email' in request.resource.data.diff(resource.data).affectedKeys())) ||
         (resource.data.teacherId == null && request.resource.data.teacherId == request.auth.uid)
       );
       
-      allow create: if isSignedIn() && request.auth.uid == userId && request.resource.data.role in ['student', 'teacher'] && request.resource.data.teacherId == null;
+      allow create: if isSignedIn() && request.auth.uid == userId && request.resource.data.role in ['student', 'teacher'] && request.resource.data.teacherId == null && (request.resource.data.role == 'student' || request.resource.data.status == 'pending');
       allow delete: if isAdmin();
     }
 
@@ -96,6 +96,12 @@ service cloud.firestore {
       allow read: if true;
       // ✅ فقط الإدارة أو المعلم يمكنه الكتابة (لا يمكن للطلاب)
       allow write: if isAdmin() || (isTeacher() && request.resource.data.keys().hasOnly(['place', 'vowels', 'words', 'sentences']));
+    }
+
+    // ═══════════ عداد استخدام الذكاء الاصطناعي ═══════════
+    match /ai_usage/{usageId} {
+      allow read, create, update: if isSignedIn() && usageId.matches(request.auth.uid + '_.*');
+      allow delete: if isAdmin();
     }
 
     // ═══════════ كاش الصور (تم تأمينها) ═══════════

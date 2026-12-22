@@ -169,8 +169,10 @@ async function saveLetterData(letter, data) {
    ======================================== */
 async function generateWordImageResult(word) {
   if (!word) throw new Error('الكلمة مطلوبة');
+  const token = window.auth?.currentUser ? await window.auth.currentUser.getIdToken() : null;
+  if (!token) throw new Error('توليد الصور للمسجلين فقط، سجل الدخول أولًا');
   const response = await fetch(`${VERCEL_API_BASE}/api/ai-image`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ word: word })
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ word: word })
   });
   const data = await response.json();
   if (!data.success || !data.image) throw new Error(data.message || 'لم يتم توليد صورة');
