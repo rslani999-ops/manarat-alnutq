@@ -561,29 +561,50 @@ async function injectAdminStats() {
 const adminStatsObserver = new MutationObserver(() => injectAdminStats());
 adminStatsObserver.observe(document.body, { childList: true, subtree: true });
 
-/* نافذة رسائل أولياء الأمور داخل كل جلسة */
-let sessionMessagesDone = false;
-async function injectSessionParentMessages() {
-  if (sessionMessagesDone || !window.state?.currentSession || !window.state?.user?.uid) return;
-  if (document.querySelector('#sessionParentMessages')) return;
-  sessionMessagesDone = true;
-  const msgs = [];
-  try {
-    const snap = await window.getDocs(window.query(window.collection(window.db, 'parent_messages'), window.where('teacherId', '==', window.state.user.uid)));
-    snap.forEach(d => msgs.push({ id: d.id, ...d.data() }));
-  } catch (e) { sessionMessagesDone = false; return; }
-  const fresh = msgs.filter(m => m.status === 'new').sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-  if (!fresh.length) return;
+/* نافذة تقييم ولي الأمر للطالب في كل جلسة */
+let sessionEvalDone = false;
+function injectSessionParentEval() {
+  const session = window.state?.currentSession;
+  if (sessionEvalDone || !session || !window.state?.user?.uid) return;
+  if (document.querySelector('#sessionParentEval')) return;
+  sessionEvalDone = true;
+  let rating = 0;
   const card = document.createElement('div');
-  card.id = 'sessionParentMessages';
-  card.style.cssText = 'position:fixed;bottom:16px;left:16px;right:16px;max-width:480px;margin:auto;z-index:9999;background:#FFFBEB;border:2px solid #F59E0B;border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,0.2);';
-  card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;">
-      <b style="color:#92400E;">🔔 رسائل أولياء الأمور (${fresh.length} جديدة)</b>
-      <button id="closeSessionMsgs" style="background:none;border:none;font-size:18px;cursor:pointer;">✕</button></div>
-    ${fresh.slice(0, 3).map(m => `<div style="background:white;border-radius:10px;padding:10px;margin-top:8px;font-size:14px;"><b>${m.studentName || ''}</b> — ولي الأمر: ${m.parentName || ''}<br>💬 ${m.message || ''}</div>`).join('')}
-    <div style="font-size:12px;color:#92400E;margin-top:8px;">الرد من لوحة المعلم في بطاقة رسائل أولياء الأمور.</div>`;
-  document.body.appendChild(card);
-  card.querySelector('#closeSessionMsgs').onclick = () => card.remove();
+  card.id = 'sessionParentEval';
+  card.className = 'card';
+  card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
+  card.innerHTML = `
+    <h3 style="color:#92400E;margin:0 0 8px 0;">👨‍👩‍👧 تقييم ولي الأمر للطالب في هذه الجلسة</h3>
+    <div id="parentEvalStars" style="font-size:30px;cursor:pointer;letter-spacing:6px;">☆☆☆☆☆</div>
+    <textarea id="parentEvalText" rows="2" placeholder="اكتب تقييمك أو ملاحظتك على أداء الطالب في هذه الجلسة..." style="width:100%;padding:10px;border-radius:10px;border:1px solid #FDE68A;margin-top:8px;"></textarea>
+    <button id="parentEvalSave" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:10px 20px;border-radius:10px;cursor:pointer;margin-top:8px;">حفظ تقييم ولي الأمر</button>
+    <div id="parentEvalStatus" style="font-size:13px;margin-top:8px;"></div>`;
+  const app = document.querySelector('#app') || document.body;
+  app.appendChild(card);
+  const starsEl = card.querySelector('#parentEvalStars');
+  starsEl.onclick = (e) => {
+    const rect = starsEl.getBoundingClientRect();
+    const pos = (e.clientX - rect.left) / rect.width;
+    rating = Math.max(1, Math.min(5, Math.ceil((1 - pos) * 5)));
+    starsEl.textContent = '★'.repeat(rating) + '☆'.repeat(5 - rating);
+  };
+  card.querySelector('#parentEvalSave').onclick = async () => {
+    const text = card.querySelector('#parentEvalText').value.trim();
+    const status = card.querySelector('#parentEvalStatus');
+    if (!text && !rating) { status.textContent = 'اختر النجوم أو اكتب التقييم أولًا.'; return; }
+    try {
+      await window.addDoc(window.collection(window.db, 'parent_messages'), {
+        studentId: session.studentId || '',
+        studentName: session.studentName || '',
+        parentName: 'ولي الأمر',
+        teacherId: window.state.user.uid,
+        message: 'تقييم ولي الأمر لجلسة ' + (session.letter || '') + ' (' + (rating ? rating + '/5 نجوم' : 'بدون نجوم') + '): ' + text,
+        reply: '', status: 'new', createdAt: new Date().toISOString()
+      });
+      status.textContent = '✅ تم حفظ تقييم ولي الأمر، ويظهر للمعلم في رسائل أولياء الأمور.';
+      card.querySelector('#parentEvalText').value = '';
+    } catch (e) { status.textContent = 'تعذر الحفظ، حاول مرة أخرى.'; }
+  };
 }
-const sessionMsgsObserver = new MutationObserver(() => injectSessionParentMessages());
-sessionMsgsObserver.observe(document.body, { childList: true, subtree: true });
+const sessionEvalObserver = new MutationObserver(() => injectSessionParentEval());
+sessionEvalObserver.observe(document.body, { childList: true, subtree: true });
