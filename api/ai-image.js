@@ -5,6 +5,7 @@
    ======================================== */
 
 import sharp from 'sharp';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 const FANAR_API_KEY = process.env.FANAR_API_KEY;
 const R2_PUBLIC_URL = process.env.R2_PUBLIC_URL || "https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev";
@@ -64,14 +65,52 @@ async function imageBytesFromFanar(value) {
   return Buffer.from(value, 'base64');
 }
 
+const FIREBASE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
+const DAILY_IMAGE_LIMIT = 20;
+
+async function verifyUser(req) {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  try {
+    const { payload } = await jwtVerify(auth.slice(7), FIREBASE_JWKS, {
+      issuer: 'https://securetoken.google.com/manarat-alnutq',
+      audience: 'manarat-alnutq'
+    });
+    return payload.sub || null;
+  } catch { return null; }
+}
+
+async function checkDailyLimit(uid, token) {
+  const day = new Date().toISOString().slice(0, 10);
+  const docId = uid + '_' + day + '_image';
+  const base = 'https://firestore.googleapis.com/v1/projects/manarat-alnutq/databases/(default)/documents/ai_usage/' + encodeURIComponent(docId);
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+  try {
+    const getRes = await fetch(base, { headers });
+    let count = 0;
+    if (getRes.ok) {
+      const doc = await getRes.json();
+      count = parseInt(doc.fields?.count?.integerValue || '0', 10);
+    }
+    if (count >= DAILY_IMAGE_LIMIT) return false;
+    await fetch(base + '?updateMask.fieldPaths=count&updateMask.fieldPaths=uid&updateMask.fieldPaths=day', {
+      method: 'PATCH', headers,
+      body: JSON.stringify({ fields: { count: { integerValue: String(count + 1) }, uid: { stringValue: uid }, day: { stringValue: day } } })
+    });
+    return true;
+  } catch { return true; }
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ success: false, message: 'استخدم POST' });
 
+  const uid = await verifyUser(req);
+  if (!uid) return res.status(401).json({ success: false, message: 'توليد الصور للمسجلين فقط، سجل الدخول أولًا' });
   const word = typeof req.body?.word === 'string' ? req.body.word.trim() : '';
   if (!word) return res.status(400).json({ success: false, message: 'الكلمة مطلوبة' });
   if (word.length > 50) return res.status(400).json({ success: false, message: 'الكلمة طويلة جداً' });
@@ -94,6 +133,9 @@ export default async function handler(req, res) {
       return res.status(500).json({ success: false, saved: false, message: 'مفتاح Fanar غير مُعدّ في إعدادات Vercel (FANAR_API_KEY)' });
     }
 
+    if (!(await checkDailyLimit(uid, (req.headers.authorization || '').slice(7)))) {
+      return res.status(429).json({ success: false, message: 'وصلت حد توليد الصور اليومي (20)، جرّب غدًا أو استخدم صور المكتبة الجاهزة' });
+    }
     // 2) توليد صورة جديدة من Fanar.
     const fanarResponse = await fetch('https://api.fanar.qa/v1/images/generations', {
       method: 'POST',
