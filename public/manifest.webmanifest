@@ -1,0 +1,27 @@
+{
+  "name": "منارة النطق",
+  "short_name": "منارة النطق",
+  "description": "منصة تشخيص وتدريب نطق الأطفال ومتابعة تقدمهم",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#357E74",
+  "icons": [
+    {
+      "src": "https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
