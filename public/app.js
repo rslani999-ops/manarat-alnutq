@@ -2556,7 +2556,7 @@ function renderHome(app) {
       </div>
     </div>
     <div class="home-hero-logo">
-      <img src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-logo-vertical.webp" alt="شعار منارة النطق — منصة تدريبات النطق للأطفال">
+      <img src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-logo-vertical-v2.webp" alt="شعار منارة النطق — منصة تشخيص وتدريب النطق">
     </div>
   `;
   app.appendChild(banner);
