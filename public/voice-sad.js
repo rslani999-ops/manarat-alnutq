@@ -108,7 +108,7 @@ function ensurePanel(anchorEl) {
     <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:#334155;">
       حمّل النموذج مرة واحدة على هذا الجهاز (نحو 86 ميغابايت، ويفضل Wi-Fi)، ثم اضغط الميكروفون بجانب أي كلمة وانطقها مرة واحدة خلال 4 ثوان.
       التحليل داخل جهازك ولا يغادر صوتك الجهاز، والتسجيل مؤقت في ذاكرة الصفحة ويمسح عند إغلاقها أو تحديثها أو استبداله، ولا يُحفظ في السحابة في هذه المرحلة، للمسجل والزائر معًا.
-      الحكم الآلي مساعد يقترح نوع الخطأ، والحكم النهائي للمعلم بأذنه.
+      الحكم الآلي مساعد يقترح نوع الخطأ، والحكم النهائي للمعلم بأذنه. تنبيه: تمييز الصاد من السين ضعيف في هذا النموذج، فإبدال الصاد سينًا يظهر «تشويه محتمل» لا جزمًا.
     </p>
     <button type="button" id="voiceSadLoadBtn" style="background:#0F766E;color:white;border:none;border-radius:50px;padding:10px 22px;font-weight:bold;cursor:pointer;font-family:inherit;">حمّل النموذج</button>
     <progress id="voiceSadLoadBar" max="100" value="0" style="display:none;width:100%;margin-top:10px;"></progress>
@@ -314,14 +314,16 @@ function candidates(word) {
     add(target.slice(0, sadAt) + "س" + target.slice(sadAt + 1), "إبدال", "أبدل حرف «ص» بحرف «س»");
     add(target.slice(0, sadAt) + "ث" + target.slice(sadAt + 1), "إبدال", "أبدل حرف «ص» بحرف «ث»");
   }
-  for (let i = 0; i < target.length; i++)
+  // المقارنة مقيدة بحرف الصاد المستهدف: اختبار كلمات المنصة التسع أظهر أن
+  // فتح الإبدال لكل حرف يخلط القاف كافًا فيخرج نطق صحيح إبدالًا كاذبًا.
+  if (sadAt >= 0) {
     for (const L of LETTERS)
-      add(target.slice(0, i) + L + target.slice(i + 1), "إبدال", "أبدل حرف «" + target[i] + "» بحرف «" + L + "»");
-  for (let i = 0; i < target.length - 1; i++)
-    if (target[i] !== target[i + 1])
-      add(target.slice(0, i) + target[i + 1] + target[i] + target.slice(i + 2), "قلب", "عكس ترتيب حرفي «" + target[i] + "» و«" + target[i + 1] + "»");
-  for (let i = 0; i < target.length; i++)
-    add(target.slice(0, i) + target.slice(i + 1), "حذف", "حذف حرف «" + target[i] + "»");
+      add(target.slice(0, sadAt) + L + target.slice(sadAt + 1), "إبدال", "أبدل حرف «ص» بحرف «" + L + "»");
+    add(target.slice(0, sadAt) + target.slice(sadAt + 1), "حذف", "حذف حرف «ص»");
+    for (const i of [sadAt - 1, sadAt])
+      if (i >= 0 && i < target.length - 1 && target[i] !== target[i + 1])
+        add(target.slice(0, i) + target[i + 1] + target[i] + target.slice(i + 2), "قلب", "عكس ترتيب حرفي «" + target[i] + "» و«" + target[i + 1] + "»");
+  }
   for (let i = 0; i <= target.length; i++)
     for (const L of LETTERS)
       if (!"اوي".includes(L))
@@ -339,7 +341,11 @@ function decide(targetScore, scored, word) {
   if (perChar < -3.5 && (!bestSame || bestSame.score / target.length < -3.5))
     return { type: "غير واضح", form: bestSame ? bestSame.form : "—", margin: 0,
       note: "لم يجد النموذج صورة قريبة بما يكفي من «" + target + "» أو إبدالاتها. أعد التسجيل في مكان هادئ وانطق الكلمة وحدها." };
-  if (bestSame && bestSame.score - targetScore > 3)
+  // تمييز الصاد من السين (التفخيم) ضعيف في هذا النموذج: في اختبار كلمات
+  // المنصة التسع تفوقت صورة السين على نطق صحيح في أكثرها، وتداخلت مع
+  // إبدال سين حقيقي، فلا نجزم بإبدال ص→س أبدًا وسقفها تشويه محتمل.
+  const sadToSeen = bestSame && bestSame.note.includes("أبدل حرف «ص» بحرف «س»");
+  if (bestSame && bestSame.score - targetScore > 3 && !sadToSeen)
     return { type: bestSame.type, form: bestSame.form, margin: bestSame.score - targetScore,
       note: bestSame.note + " — أقرب صورة لنطقك «" + bestSame.form + "» بدل «" + target + "»، بفارق ترجيح واضح." };
   if (bestOther && bestOther.score - Math.max(targetScore, bestSame ? bestSame.score : -1e30) > 3.5)
@@ -351,7 +357,9 @@ function decide(targetScore, scored, word) {
   const altMargin = bestSame ? bestSame.score - targetScore : 0;
   if (altMargin > 1.5 || perChar < -1.8)
     return { type: "تشويه محتمل", form: bestSame ? bestSame.form : target, margin: Math.max(0, altMargin),
-      note: "نطقك قريب من «" + target + "» لكنه لا يطابقها ولا يطابق إبدالًا واضحًا بفارق كافٍ. قد يكون تشويهًا في نطق حرف، لكن هذا النموذج لا يقيس التشويه الدقيق بثقة، فيحتاج سماع المعلم وحكمه." };
+      note: (sadToSeen
+        ? "أقرب صورة لنطقك «" + bestSame.form + "» بالسين بدل الصاد، لكن تمييز الصاد من السين ضعيف في هذا النموذج فقد يسمع الصاد الصحيحة سينًا، فلا نجزم بالإبدال ويحتاج سماع المعلم وحكمه."
+        : "نطقك قريب من «" + target + "» لكنه لا يطابقها ولا يطابق إبدالًا واضحًا بفارق كافٍ. قد يكون تشويهًا في نطق حرف، لكن هذا النموذج لا يقيس التشويه الدقيق بثقة، فيحتاج سماع المعلم وحكمه.") };
   return { type: "طبيعي", form: target, margin: Math.max(0, targetScore - (bestSame ? bestSame.score : targetScore)),
     note: "رجّح النموذج الكلمة المستهدفة «" + target + "» على إبدالاتها المتوقعة. إن كنت نطقتها خاطئة عمدًا وظهرت هذه النتيجة، فالنموذج لم يكشف الخطأ." };
 }
