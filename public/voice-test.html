@@ -57,10 +57,13 @@
     <h2>قبل أن تبدأ</h2>
     <ol>
       <li>اختر كلمة، ثم حمّل النموذج مرة واحدة. يفضّل الاتصال بـ Wi-Fi.</li>
-      <li>سجّل نطقك <b>صحيحًا</b> مرة، ثم سجّله <b>خاطئًا عمدًا</b> بإبدال الحرف المستهدف مرة أخرى، وقارن النتيجتين.</li>
+      <li>التسجيل يقفل تلقائيًا بعد <b>4 ثوان</b>: انطق الكلمة مرة واحدة خلالها، أو أوقف التسجيل مبكرًا إن نطقت بسرعة. اخترنا 4 ثوان لا 3 لتمنح الطفل فرصة البدء دون استعجال، مع قص الصمت قبل التحليل.</li>
+      <li>سجّل نطقك <b>صحيحًا</b> مرة، ثم سجّله <b>خاطئًا عمدًا</b> مرة أخرى، وقارن نوع الخطأ الذي تسميه النتيجة.</li>
       <li>الصوت لا يغادر جهازك إطلاقًا؛ التحليل داخل متصفحك، ولا يُحفظ التسجيل في أي مكان.</li>
     </ol>
     <p class="small">هذه عينة أولى لاختبار الفكرة، لا حكم نهائي على النطق. النموذج قد «يصحح» الخطأ أحيانًا فيكتب الكلمة الصحيحة رغم نطقها خاطئة، وهذا ما نريد اكتشافه بهذا الاختبار.</p>
+    <p class="small"><b>أنواع مشاكل النطق المصنفة في المنصة</b> (DISORDER_TYPES في كود الموقع): طبيعي، إبدال، تشويه، حذف، إضافة، قلب، خنف، لجلجة، تأتأة / تلعثم، حبسة، بحة صوتية، خشونة الصوت، نعومة الصوت، بطء في الكلام، سرعة في الكلام، كلام طفولي.</p>
+    <p class="small">هذه العينة من كلمة واحدة تسمّي: <b>طبيعي، إبدال، حذف، إضافة، قلب</b>، وتشير إلى <b>تشويه محتمل</b> دون جزم. أما خنف ولجلجة وتأتأة / تلعثم وحبسة وبحة صوتية وخشونة الصوت ونعومة الصوت وبطء في الكلام وسرعة في الكلام وكلام طفولي فتحتاج سماع المعلم أو اختبارًا أوسع بجمل وطلاقة وصوت دقيق، فلا تدّعي العينة كشفها.</p>
   </section>
 
   <section class="card">
@@ -90,6 +93,8 @@
   <section class="card">
     <h2>٣ — التسجيل</h2>
     <button id="recBtn" class="btn-gold" disabled>ابدأ التسجيل وانطق الكلمة</button>
+    <progress id="recBar" class="hidden" max="40" value="40"></progress>
+    <div id="recCount" class="status hidden"></div>
     <div id="recStatus" class="status">حمّل النموذج أولًا لتفعيل التسجيل.</div>
     <audio id="player" controls class="hidden"></audio>
   </section>
@@ -97,6 +102,7 @@
   <section class="card result hidden" id="resultCard">
     <h2>النتيجة</h2>
     <div class="verdict" id="verdict"></div>
+    <div class="heard">الكلمة المستهدفة: <b id="targetText"></b></div>
     <div class="heard">سمع النموذج: <b id="heardText"></b></div>
     <p class="small" id="verdictNote"></p>
     <div class="nums">
@@ -104,7 +110,7 @@
       <div><div class="n" id="procNum">—</div><div class="t">وقت المعالجة</div></div>
       <div><div class="n" id="loadNum">—</div><div class="t">وقت تحميل النموذج</div></div>
     </div>
-    <p class="small">* درجة مقارنة بين النص الذي سمعه النموذج وأقرب صورة متوقعة (الكلمة الصحيحة أو إبدالها)، وليست نسبة ثقة من النموذج نفسه.</p>
+    <p class="small">* درجة مقارنة بين النص الذي سمعه النموذج وأقرب صورة متوقعة، وليست نسبة ثقة من النموذج نفسه. الحكم النهائي للمعلم بأذنه، فالنموذج مساعد يقترح نوع الخطأ ولا يقيس التشويه الصوتي الدقيق بثقة.</p>
   </section>
 </main>
 
@@ -167,7 +173,7 @@ $("loadBtn").addEventListener("click", async () => {
     $("loadBar").value = 100;
     $("loadStatus").textContent = "النموذج جاهز. وقت التحميل والتهيئة: " + loadSeconds + " ثانية.";
     $("recBtn").disabled = false;
-    $("recStatus").textContent = "اضغط زر التسجيل وانطق الكلمة وحدها بوضوح، ثم أوقف التسجيل.";
+    $("recStatus").textContent = "اضغط زر التسجيل وانطق الكلمة مرة واحدة خلال 4 ثوان؛ سيقفل التسجيل تلقائيًا، أو أوقفه مبكرًا.";
   } catch (e) {
     console.error(e);
     $("loadStatus").textContent = "تعذر تحميل النموذج: " + (e && e.message ? e.message : e) + " — تأكد من الاتصال وحاول مجددًا، أو جرّب النموذج الأخف.";
@@ -185,7 +191,8 @@ modelSel.addEventListener("change", () => {
   }
 });
 
-let recorder = null, chunks = [], recording = false, stopTimer = null;
+let recorder = null, chunks = [], recording = false, stopTimer = null, countTimer = null;
+const REC_SECONDS = 4;
 
 $("recBtn").addEventListener("click", async () => {
   if (recording) { recorder.stop(); return; }
@@ -195,7 +202,8 @@ $("recBtn").addEventListener("click", async () => {
     recorder = new MediaRecorder(stream);
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
-      recording = false; clearTimeout(stopTimer);
+      recording = false; clearTimeout(stopTimer); clearInterval(countTimer);
+      $("recBar").classList.add("hidden"); $("recCount").classList.add("hidden");
       stream.getTracks().forEach(t=>t.stop());
       $("recBtn").textContent = "ابدأ التسجيل وانطق الكلمة";
       $("recBtn").className = "btn-gold";
@@ -207,10 +215,19 @@ $("recBtn").addEventListener("click", async () => {
     };
     recorder.start();
     recording = true;
-    $("recBtn").textContent = "إيقاف التسجيل";
+    $("recBtn").textContent = "إيقاف التسجيل مبكرًا";
     $("recBtn").className = "btn-stop";
-    $("recStatus").textContent = "يسجّل الآن… انطق: " + WORDS[wordSel.value].word;
-    stopTimer = setTimeout(()=>{ if (recording) recorder.stop(); }, 6000);
+    $("recStatus").textContent = "يسجّل الآن… انطق مرة واحدة: " + WORDS[wordSel.value].word;
+    const bar=$("recBar"), cnt=$("recCount");
+    bar.classList.remove("hidden"); cnt.classList.remove("hidden");
+    let remain = REC_SECONDS*10; bar.value = remain;
+    cnt.textContent = "يقفل التسجيل تلقائيًا بعد " + REC_SECONDS + " ثوان";
+    countTimer = setInterval(()=>{
+      remain--; bar.value = Math.max(0,remain);
+      cnt.textContent = "بقي " + Math.ceil(Math.max(0,remain)/10) + " ثوان — يقفل تلقائيًا";
+      if (remain<=0) clearInterval(countTimer);
+    },100);
+    stopTimer = setTimeout(()=>{ if (recording) recorder.stop(); }, REC_SECONDS*1000);
   } catch (e) {
     console.error(e);
     $("recStatus").textContent = "تعذر فتح الميكروفون: اسمح للمتصفح باستخدامه ثم حاول مجددًا.";
@@ -267,6 +284,56 @@ function lev(a,b){
 }
 const similarity = (a,b)=> (!a.length && !b.length) ? 100 : Math.round(100*(1-lev(a,b)/Math.max(a.length,b.length)));
 
+
+// تصنيف نوع الخطأ بمقارنة ما سمعه النموذج بالكلمة المستهدفة والحرف المستهدف.
+// الأنواع بمصطلحات المنصة نفسها (DISORDER_TYPES في public/app.js):
+// طبيعي، إبدال، تشويه، حذف، إضافة، قلب — وهي ما يمكن تسميته من كلمة واحدة.
+// بقية أنواع المنصة (خنف، لجلجة، تأتأة / تلعثم، حبسة، بحة صوتية، خشونة الصوت،
+// نعومة الصوت، بطء في الكلام، سرعة في الكلام، كلام طفولي) تحتاج سماع المعلم
+// أو اختبارًا أوسع، فلا تدّعي هذه العينة كشفها.
+// ملاحظة: «إقلاب» مصطلح تجويدي لا نستخدمه هنا؛ ما قصده ابومعاذ هو الإبدال.
+function classifyError(heard, w){
+  const target = normalize(w.word);
+  const letter = normalize(w.letter);
+  const idx = w.pos.startsWith("آخر") ? target.length-1 : 0;
+  if (!heard) return {type:"غير واضح", note:"لم يسمع النموذج كلمة قابلة للمقارنة. أعد التسجيل في مكان هادئ وانطق الكلمة وحدها."};
+  if (heard === target) return {type:"طبيعي", note:"طابق ما سمعه النموذج الكلمة المستهدفة. إن كنت نطقتها خاطئة عمدًا وظهرت هذه النتيجة، فالنموذج «صحّح» الخطأ ولم يكشفه."};
+  const sub = w.subs.find(s=>normalize(s.form)===heard);
+  if (sub) return {type:"إبدال", note:sub.note + " — نُطق حرف آخر بدل الحرف المستهدف «"+letter+"»."};
+  const deleted = target.slice(0,idx) + target.slice(idx+1);
+  if (heard === deleted) return {type:"حذف", note:"حذف الحرف المستهدف «"+letter+"» من موضعه ("+w.pos+"): سمع النموذج «"+heard+"» بدل «"+target+"»."};
+  if (heard.length === target.length+1){
+    for (let i=0;i<heard.length;i++){
+      if (heard.slice(0,i)+heard.slice(i+1) === target)
+        return {type:"إضافة", note:"أُضيف حرف «"+heard[i]+"» إلى الكلمة: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+    }
+  }
+  if (heard.length === target.length){
+    const diffs=[...target].map((c,i)=>c!==heard[i]?i:-1).filter(i=>i>=0);
+    if (diffs.length===1 && diffs[0]===idx)
+      return {type:"إبدال", note:"أبدل الحرف المستهدف «"+letter+"» بحرف «"+heard[idx]+"»: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+  }
+  if (heard.length < target.length && target.includes(heard) && !heard.includes(letter))
+    return {type:"حذف", note:"يبدو أن الحرف المستهدف «"+letter+"» غاب من النطق: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+  if (heard.length === target.length-1){
+    for (let i=0;i<target.length;i++){
+      if (target.slice(0,i)+target.slice(i+1) === heard)
+        return {type:"حذف", note:"حذف حرف «"+target[i]+"» من الكلمة: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+    }
+  }
+  if (heard.length === target.length && heard !== target &&
+      [...heard].sort().join("") === [...target].sort().join(""))
+    return {type:"قلب", note:"عكس ترتيب الحروف داخل الكلمة: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+  if (heard.length === target.length){
+    const diffs=[...target].map((c,i)=>c!==heard[i]?i:-1).filter(i=>i>=0);
+    if (diffs.length===1)
+      return {type:"إبدال", note:"استبدال حرف «"+target[diffs[0]]+"» بحرف «"+heard[diffs[0]]+"»: سمع النموذج «"+heard+"» بدل «"+target+"»."};
+  }
+  const sim = similarity(heard,target);
+  if (sim >= 33 && Math.abs(heard.length-target.length)<=1) return {type:"تشويه محتمل", note:"ما سمعه النموذج («"+heard+"») قريب من «"+target+"» لكنه لا يطابق إبدالًا أو حذفًا أو إضافة أو قلبًا واضحًا. قد يكون تشويهًا في نطق الحرف، لكن النموذج النصي لا يقيس التشويه الدقيق بثقة، فيحتاج سماع المعلم وحكمه."};
+  return {type:"غير واضح", note:"سمع النموذج «"+heard+"» وهو بعيد عن الكلمة المستهدفة «"+target+"». أعد التسجيل في مكان هادئ وانطق الكلمة وحدها."};
+}
+
 async function analyze(blob){
   const w = WORDS[wordSel.value];
   $("recStatus").textContent = "جارٍ تحليل النطق داخل جهازك…";
@@ -285,20 +352,12 @@ async function analyze(blob){
     let best = null;
     for (const c of cands){ c.score = similarity(heard,c.form); if(!best || c.score>best.score) best=c; }
 
-    let verdict, color, note;
-    if (heard && heard === target){
-      verdict = "مطابقة للكلمة المستهدفة"; color = "var(--good)";
-      note = "سمع النموذج الكلمة كما هي. إن كنت نطقتها خاطئة عمدًا وظهرت هذه النتيجة، فالنموذج «صحّح» الخطأ ولم يكشفه.";
-    } else if (heard && w.subs.some(s=>normalize(s.form)===heard)){
-      const s = w.subs.find(s=>normalize(s.form)===heard);
-      verdict = "إبدال محتمل"; color = "var(--bad)";
-      note = "سمع النموذج صورة الإبدال المتوقعة: " + s.note + ".";
-    } else {
-      verdict = "غير واضح"; color = "var(--bad)";
-      note = heard ? "سمع النموذج نصًا لا يطابق الكلمة ولا إبدالاتها المتوقعة. أقرب صورة متوقعة: "+best.label+" («"+best.form+"»)."
-                   : "لم يسمع النموذج كلمة واضحة. قرّب الهاتف وانطق الكلمة وحدها في مكان هادئ.";
-    }
+    const cls = classifyError(heard, w);
+    const verdict = cls.type;
+    const color = verdict === "طبيعي" ? "var(--good)" : "var(--bad)";
+    const note = cls.note + " الحكم النهائي للمعلم بأذنه.";
     $("verdict").textContent = verdict; $("verdict").style.color = color;
+    $("targetText").textContent = w.word + " (الحرف " + w.letter + "، " + w.pos + ")";
     $("heardText").textContent = heardRaw || "—";
     $("verdictNote").textContent = note;
     $("scoreNum").textContent = heard ? best.score + "٪" : "—";
