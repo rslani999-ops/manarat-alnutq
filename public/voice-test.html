@@ -60,15 +60,15 @@
       <li>سجّل نطقك <b>صحيحًا</b> مرة، ثم سجّله <b>خاطئًا عمدًا</b> بإبدال الحرف المستهدف مرة أخرى، وقارن النتيجتين.</li>
       <li>الصوت لا يغادر جهازك إطلاقًا؛ التحليل داخل متصفحك، ولا يُحفظ التسجيل في أي مكان.</li>
     </ol>
-    <p class="small">هذه عينة أولى لاختبار الفكرة، لا حكم نهائي على النطق. النموذج الخفيف قد «يصحح» الخطأ أحيانًا فيكتب الكلمة الصحيحة رغم نطقها خاطئة، وهذا ما نريد اكتشافه بهذا الاختبار.</p>
+    <p class="small">هذه عينة أولى لاختبار الفكرة، لا حكم نهائي على النطق. النموذج قد «يصحح» الخطأ أحيانًا فيكتب الكلمة الصحيحة رغم نطقها خاطئة، وهذا ما نريد اكتشافه بهذا الاختبار.</p>
   </section>
 
   <section class="card">
     <h2>١ — النموذج</h2>
     <label for="modelSel">اختر النموذج الجاهز المجاني</label>
     <select id="modelSel">
-      <option value="Xenova/whisper-tiny" data-size="نحو 44 ميغابايت">الأخف — Whisper tiny (أول تحميل نحو 44 ميغابايت)</option>
-      <option value="Xenova/whisper-base" data-size="نحو 80 ميغابايت">الأدق — Whisper base (أول تحميل نحو 80 ميغابايت)</option>
+      <option value="Xenova/whisper-base" data-size="نحو 80 ميغابايت" selected>الأدق — Whisper base (أول تحميل نحو 80 ميغابايت) — الافتراضي</option>
+      <option value="Xenova/whisper-tiny" data-size="نحو 44 ميغابايت">الأخف — Whisper tiny (نحو 44 ميغابايت) — تحذير: أخطأ في اختبارنا</option>
     </select>
     <p class="small">يُحمّل النموذج مرة واحدة ثم يبقى في ذاكرة المتصفح، فلا يتكرر التحميل في الزيارات التالية على الجهاز نفسه غالبًا.</p>
     <button id="loadBtn" class="btn-teal">حمّل النموذج</button>
@@ -229,6 +229,26 @@ async function blobTo16k(blob){
   return rendered.getChannelData(0);
 }
 
+// قص الصمت الطويل من الطرفين قبل التحليل: تسجيل 5 ثوان أغلبه صمت
+// جعل النموذج الخفيف يهلوس نصًا مكررًا. نبقي هامش 0.8 ثانية حول الكلمة
+// لأن القص الضيق جرّح بداية بعض الحروف في اختبارنا.
+function trimSilence(audio, sr=16000){
+  const frame=Math.floor(sr*0.02); let peak=0;
+  for(let i=0;i<audio.length;i++) peak=Math.max(peak,Math.abs(audio[i]));
+  if(!peak) return audio;
+  const thr=Math.max(0.002, peak*0.015); let first=-1,last=-1;
+  for(let s=0;s+frame<=audio.length;s+=frame){
+    let sum=0; for(let i=s;i<s+frame;i++) sum+=audio[i]*audio[i];
+    if(Math.sqrt(sum/frame)>thr){ if(first<0)first=s; last=s+frame; }
+  }
+  if(first<0) return audio;
+  const pad=Math.floor(sr*0.8);
+  let out=audio.slice(Math.max(0,first-pad), Math.min(audio.length,last+pad));
+  // رفع مستوى الصوت الخافت بلطف دون تجاوز الحد
+  if(peak<0.5){ const g=Math.min(4,0.9/peak); out=out.map(v=>Math.max(-1,Math.min(1,v*g))); }
+  return out;
+}
+
 function normalize(s){
   return (s||"")
     .replace(/[ً-ٰٟ]/g,"")          // التشكيل
@@ -252,9 +272,10 @@ async function analyze(blob){
   $("recStatus").textContent = "جارٍ تحليل النطق داخل جهازك…";
   $("recBtn").disabled = true;
   try {
-    const audio = await blobTo16k(blob);
+    const rawAudio = await blobTo16k(blob);
+    const audio = trimSilence(rawAudio);
     const t0 = performance.now();
-    const out = await transcriber(audio, { language:"arabic", task:"transcribe" });
+    const out = await transcriber(audio, { language:"arabic", task:"transcribe", max_new_tokens:16, no_repeat_ngram_size:2, temperature:0 });
     const proc = ((performance.now()-t0)/1000).toFixed(1);
     const heardRaw = (out && out.text ? out.text : "").trim();
     const heard = normalize(heardRaw).split(" ")[0] || "";
@@ -284,7 +305,7 @@ async function analyze(blob){
     $("procNum").textContent = proc + " ث";
     $("loadNum").textContent = loadSeconds ? loadSeconds + " ث" : "—";
     $("resultCard").classList.remove("hidden");
-    $("recStatus").textContent = "يمكنك إعادة سماع تسجيلك أعلاه، أو التسجيل مرة أخرى.";
+    $("recStatus").textContent = "حلّلنا " + (audio.length/16000).toFixed(1) + " ثانية بعد قص الصمت من تسجيل مدته " + (rawAudio.length/16000).toFixed(1) + " ثانية. يمكنك إعادة سماع تسجيلك أعلاه، أو التسجيل مرة أخرى.";
   } catch (e) {
     console.error(e);
     $("recStatus").textContent = "حدث خطأ أثناء التحليل: " + (e && e.message ? e.message : e);
