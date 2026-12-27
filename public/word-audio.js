@@ -471,13 +471,46 @@
  "يد": "manarat-word-abf2fb682d51.mp3",
  "يدي": "manarat-word-aaa123439784.mp3",
  "يعسوب": "manarat-word-a27f4e085404.mp3",
- "يوم": "manarat-word-efc446efeb10.mp3"
+ "يوم": "manarat-word-efc446efeb10.mp3",
+ "رسم": "manarat-word-a080bfa3628c.mp3",
+ "رمال": "manarat-word-5772ed43a158.mp3",
+ "مركب": "manarat-word-cc4750c0ca02.mp3"
 };
+  /* تطبيع مفتاح البحث فقط: كلمات الجلسات مشكولة (بَاب) والمفاتيح غير مشكولة (باب).
+     لا يغير الكلمة الظاهرة. المطابقة الدقيقة أولًا، ثم المطبعة، فلا تختلط كرة بكره. */
+  function normalizeWordKey(text){
+    return String(text || '')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[^\u0621-\u064A\s]/g, ' ')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  var NORMALIZED_WORD_AUDIO_FILES = {};
+  Object.keys(WORD_AUDIO_FILES).forEach(function(word){
+    var normalized = normalizeWordKey(word);
+    if (normalized && !NORMALIZED_WORD_AUDIO_FILES[normalized]) {
+      NORMALIZED_WORD_AUDIO_FILES[normalized] = WORD_AUDIO_FILES[word];
+    }
+  });
+  function findWordAudioFile(text){
+    var key = String(text || '').trim();
+    if (WORD_AUDIO_FILES[key]) return WORD_AUDIO_FILES[key];
+    var normalized = normalizeWordKey(key);
+    if (NORMALIZED_WORD_AUDIO_FILES[normalized]) return NORMALIZED_WORD_AUDIO_FILES[normalized];
+    /* بديل أخير: تاء مربوطة/هاء في آخر الكلمة فقط (بقره ← بقرة)،
+       ولا يعمل إلا عند غياب مطابقة أدق حتى لا تختلط كرة بكره. */
+    if (/ة$/.test(normalized)) return NORMALIZED_WORD_AUDIO_FILES[normalized.slice(0, -1) + 'ه'];
+    if (/ه$/.test(normalized)) return NORMALIZED_WORD_AUDIO_FILES[normalized.slice(0, -1) + 'ة'];
+    return null;
+  }
   var originalSpeakText = window.speakText;
   var currentAudio = null;
   window.speakText = function(text){
-    var key = String(text || '').trim();
-    var file = WORD_AUDIO_FILES[key];
+    var file = findWordAudioFile(text);
     if (!file) { if (originalSpeakText) originalSpeakText(text); return; }
     try {
       if (window.speechSynthesis) window.speechSynthesis.cancel();
