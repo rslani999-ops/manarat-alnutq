@@ -1,5 +1,6 @@
-/* صوت كلمات الصور: ملف مسجل لكل كلمة، وصوت الجهاز احتياط فقط.
-   يُحمّل بعد app.js. الحروف والجمل تمر لصوت الجهاز كما كانت. */
+/* صوت الموقع: الكلمات والجمل الثابتة بملفات مسجلة بصوت واحد معتمد.
+   الحرف المجرد والحرف بالحركات يبقيان بصوت الجهاز القديم بقرار ابومعاذ (أوضح عنده).
+   يُحمّل بعد app.js. التوصيات والواجبات وقصص الذكاء الاصطناعي بلا زر نطق أصلًا. */
 (function(){
   var WORD_AUDIO_FILES = {
  "أب": "manarat-word-109cba240b3e.mp3",
@@ -471,20 +472,200 @@
  "يد": "manarat-word-abf2fb682d51.mp3",
  "يدي": "manarat-word-aaa123439784.mp3",
  "يعسوب": "manarat-word-a27f4e085404.mp3",
- "يوم": "manarat-word-efc446efeb10.mp3"
+ "يوم": "manarat-word-efc446efeb10.mp3",
+ "رسم": "manarat-word-a080bfa3628c.mp3",
+ "رمال": "manarat-word-5772ed43a158.mp3",
+ "مركب": "manarat-word-cc4750c0ca02.mp3"
 };
+  /* تطبيع مفتاح البحث فقط: كلمات الجلسات مشكولة (بَاب) والمفاتيح غير مشكولة (باب).
+     لا يغير الكلمة الظاهرة. المطابقة الدقيقة أولًا، ثم المطبعة، فلا تختلط كرة بكره.
+     SITE_AUDIO_FILES للجمل الثابتة فقط؛ مفاتيح الحروف والحركات أزيلت من الربط
+     بقرار ابومعاذ لتبقى بصوت الجهاز، وملفاتها في R2 لم تُحذف. */
+  var SITE_AUDIO_FILES = {
+ "جملة تدريبية لحرف أ.": "manarat-site-7eb8ac4f6b4f.mp3",
+ "جملة تدريبية لحرف ب.": "manarat-site-625b7e820305.mp3",
+ "جملة تدريبية لحرف ت.": "manarat-site-8cbed539eb66.mp3",
+ "جملة تدريبية لحرف ث.": "manarat-site-d0d8935e5151.mp3",
+ "جملة تدريبية لحرف ج.": "manarat-site-b16ddf2ddc23.mp3",
+ "جملة تدريبية لحرف ح.": "manarat-site-a1bb21606bd4.mp3",
+ "جملة تدريبية لحرف خ.": "manarat-site-b57ba13ea6cb.mp3",
+ "جملة تدريبية لحرف د.": "manarat-site-f043aed1025e.mp3",
+ "جملة تدريبية لحرف ذ.": "manarat-site-f90dd836676b.mp3",
+ "جملة تدريبية لحرف ر.": "manarat-site-446608d3e22a.mp3",
+ "جملة تدريبية لحرف ز.": "manarat-site-706a5a082f81.mp3",
+ "جملة تدريبية لحرف س.": "manarat-site-8c70c5f4557f.mp3",
+ "جملة تدريبية لحرف ش.": "manarat-site-20167a727d95.mp3",
+ "جملة تدريبية لحرف ص.": "manarat-site-ea66c8f6c5c6.mp3",
+ "جملة تدريبية لحرف ض.": "manarat-site-dc6e9e3f33de.mp3",
+ "جملة تدريبية لحرف ط.": "manarat-site-f37c472ba9b7.mp3",
+ "جملة تدريبية لحرف ظ.": "manarat-site-3432c62a3e2b.mp3",
+ "جملة تدريبية لحرف ع.": "manarat-site-4ea27172555a.mp3",
+ "جملة تدريبية لحرف غ.": "manarat-site-9fd82cd5eb9f.mp3",
+ "جملة تدريبية لحرف ف.": "manarat-site-022a035bb0cb.mp3",
+ "جملة تدريبية لحرف ق.": "manarat-site-026033a91f13.mp3",
+ "جملة تدريبية لحرف ك.": "manarat-site-1c3a610298ae.mp3",
+ "جملة تدريبية لحرف ل.": "manarat-site-52bfbb7f19cf.mp3",
+ "جملة تدريبية لحرف م.": "manarat-site-6353b7f40cf3.mp3",
+ "جملة تدريبية لحرف ن.": "manarat-site-7b5d50f1adc3.mp3",
+ "جملة تدريبية لحرف هـ.": "manarat-site-b501c7003279.mp3",
+ "جملة تدريبية لحرف و.": "manarat-site-bc28dce0356e.mp3",
+ "جملة تدريبية لحرف ي.": "manarat-site-18c7c2f56dec.mp3",
+ "أرى باب.": "manarat-site-6bbed9af453d.mp3",
+ "أحب جبل.": "manarat-site-9245483053ef.mp3",
+ "هذا عنب.": "manarat-site-c89593a9fe5e.mp3",
+ "أرى ماء.": "manarat-site-d12fff9f913d.mp3",
+ "أحب سمكة.": "manarat-site-1893182226bb.mp3",
+ "هذا قلم.": "manarat-site-d723bfa322a1.mp3",
+ "أرى وردة.": "manarat-site-dd2ca1321527.mp3",
+ "أحب موز.": "manarat-site-a0e3b6f72923.mp3",
+ "هذا دلو.": "manarat-site-f081ff82242a.mp3",
+ "أرى فيل.": "manarat-site-be996c694d7f.mp3",
+ "أحب عصفور.": "manarat-site-62f80782b331.mp3",
+ "هذا خروف.": "manarat-site-b516e198dbdb.mp3",
+ "أرى تاج.": "manarat-site-d58394304356.mp3",
+ "أحب كتاب.": "manarat-site-913267d203d3.mp3",
+ "هذا بيت.": "manarat-site-0cbbd45a6abb.mp3",
+ "أرى ثعلب.": "manarat-site-4d14134a125f.mp3",
+ "أحب أثاث.": "manarat-site-32d069ea7c75.mp3",
+ "هذا مثلث.": "manarat-site-64cb0acd6ce4.mp3",
+ "أرى دجاجة.": "manarat-site-2bb2b285ebe4.mp3",
+ "أحب مدرسة.": "manarat-site-27267f896224.mp3",
+ "هذا قرد.": "manarat-site-4240a3df7624.mp3",
+ "أرى ذئب.": "manarat-site-dbfde5286e4b.mp3",
+ "أحب أذن.": "manarat-site-a2b603bdd168.mp3",
+ "هذا لذيذ.": "manarat-site-4b89cc98dfcc.mp3",
+ "أرى رمان.": "manarat-site-93c5dc6f787f.mp3",
+ "أحب برتقال.": "manarat-site-1de10cdb21b4.mp3",
+ "هذا قمر.": "manarat-site-8f2eea098565.mp3",
+ "أرى زرافة.": "manarat-site-19cb5790cef7.mp3",
+ "أحب أزرق.": "manarat-site-5ab7e0463507.mp3",
+ "هذا موز.": "manarat-site-f2b729168371.mp3",
+ "أرى سمكة.": "manarat-site-bcd8c33e83c9.mp3",
+ "أحب أسد.": "manarat-site-a25afe7ac84b.mp3",
+ "هذا شمس.": "manarat-site-3a5850f1fa66.mp3",
+ "أرى شمس.": "manarat-site-f73b14937834.mp3",
+ "أحب عشرة.": "manarat-site-6f0b37383401.mp3",
+ "هذا عش.": "manarat-site-6b6dd4bfda29.mp3",
+ "أرى صقر.": "manarat-site-d5160203a95f.mp3",
+ "هذا مقص.": "manarat-site-1887c50ca77d.mp3",
+ "أرى ضفدع.": "manarat-site-65936612b548.mp3",
+ "أحب أخضر.": "manarat-site-ca123850d61b.mp3",
+ "هذا أبيض.": "manarat-site-7593ccacec75.mp3",
+ "أرى طائرة.": "manarat-site-85dec760d3c7.mp3",
+ "أحب بطيخ.": "manarat-site-a569a7e0dbc8.mp3",
+ "هذا قط.": "manarat-site-696ca9855c3d.mp3",
+ "أرى ظرف.": "manarat-site-3c7d11876a87.mp3",
+ "أحب نظارة.": "manarat-site-d5c3b25ecadf.mp3",
+ "هذا حفظ.": "manarat-site-2d0751961cab.mp3",
+ "أرى ليمون.": "manarat-site-983783594607.mp3",
+ "أحب قلب.": "manarat-site-76798f0914e7.mp3",
+ "هذا جبل.": "manarat-site-a976cc97a305.mp3",
+ "أرى نجمة.": "manarat-site-686cbe38a155.mp3",
+ "أحب عنب.": "manarat-site-ca7e8891fb03.mp3",
+ "هذا ليمون.": "manarat-site-fda41b124182.mp3",
+ "أرى جمل.": "manarat-site-96fbe60a9fdd.mp3",
+ "أحب نجمة.": "manarat-site-a47b93986128.mp3",
+ "هذا برج.": "manarat-site-111bf9581793.mp3",
+ "أرى كتاب.": "manarat-site-fcf92274bf18.mp3",
+ "هذا سمك.": "manarat-site-4bb0c9f3ac1c.mp3",
+ "أرى قطة.": "manarat-site-122c2cab4d92.mp3",
+ "أحب بقرة.": "manarat-site-9ace2be9837d.mp3",
+ "هذا ورق.": "manarat-site-3e0388d67fc6.mp3",
+ "أرى يد.": "manarat-site-7cfcf804cb0c.mp3",
+ "أحب بيت.": "manarat-site-fc761622184c.mp3",
+ "هذا كرسي.": "manarat-site-c27e4c42c6c4.mp3",
+ "أرى أسد.": "manarat-site-662e870cb0d1.mp3",
+ "أحب رأس.": "manarat-site-cd0b9a1bf2d6.mp3",
+ "هذا ماء.": "manarat-site-e9fa849ad666.mp3",
+ "أرى هاتف.": "manarat-site-3a8211710179.mp3",
+ "أحب زهرة.": "manarat-site-8e95ab5fdc15.mp3",
+ "هذا وجه.": "manarat-site-dec1dbfcf4fb.mp3",
+ "أرى عين.": "manarat-site-326a5d81b0b5.mp3",
+ "أحب ساعة.": "manarat-site-2686abb53048.mp3",
+ "هذا أصبع.": "manarat-site-8e66951914f0.mp3",
+ "أرى حصان.": "manarat-site-67c6651a8c82.mp3",
+ "أحب بحر.": "manarat-site-9a8d403b7c8f.mp3",
+ "هذا تفاح.": "manarat-site-3527996284dc.mp3",
+ "أرى خبز.": "manarat-site-b5cb4aa739f0.mp3",
+ "أحب نخلة.": "manarat-site-840d6ef168a8.mp3",
+ "هذا بطيخ.": "manarat-site-3a91e7ccda7e.mp3",
+ "أرى غيمة.": "manarat-site-a5be615f36d1.mp3",
+ "أحب ببغاء.": "manarat-site-fec82c28d239.mp3",
+ "هذا دماغ.": "manarat-site-9f3e9d7ce20d.mp3",
+ "رَسَمَ رَامِي رُمَّاناً.": "manarat-site-c1151fb8652f.mp3",
+ "يَسِيرُ المَرْكَبُ فِي البَحْرِ.": "manarat-site-cd370646c13a.mp3",
+ "قَرَأَ طَارِقٌ عَنِ القَمَرِ.": "manarat-site-fc9129a5919e.mp3",
+ "بَنَى بَاسِمٌ بَيْتاً.": "manarat-site-d5b4d5d3a462.mp3",
+ "أَكَلَ بَدْرٌ العِنَبَ.": "manarat-site-6559b8fd8357.mp3",
+ "الكَلْبُ عِنْدَ البَابِ.": "manarat-site-74030d74f8f2.mp3"
+  };
+  function normalizeWordKey(text){
+    return String(text || '')
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+      .replace(/[^\u0621-\u064A\s]/g, ' ')
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  var NORMALIZED_WORD_AUDIO_FILES = {};
+  Object.keys(WORD_AUDIO_FILES).forEach(function(word){
+    var normalized = normalizeWordKey(word);
+    if (normalized && !NORMALIZED_WORD_AUDIO_FILES[normalized]) {
+      NORMALIZED_WORD_AUDIO_FILES[normalized] = WORD_AUDIO_FILES[word];
+    }
+  });
+  function findWordAudioFile(text){
+    var key = String(text || '').trim();
+    if (SITE_AUDIO_FILES[key]) return SITE_AUDIO_FILES[key];
+    if (WORD_AUDIO_FILES[key]) return WORD_AUDIO_FILES[key];
+    var normalized = normalizeWordKey(key);
+    if (NORMALIZED_WORD_AUDIO_FILES[normalized]) return NORMALIZED_WORD_AUDIO_FILES[normalized];
+    /* بديل أخير: تاء مربوطة/هاء في آخر الكلمة فقط (بقره ← بقرة)،
+       ولا يعمل إلا عند غياب مطابقة أدق حتى لا تختلط كرة بكره. */
+    if (/ة$/.test(normalized)) return NORMALIZED_WORD_AUDIO_FILES[normalized.slice(0, -1) + 'ه'];
+    if (/ه$/.test(normalized)) return NORMALIZED_WORD_AUDIO_FILES[normalized.slice(0, -1) + 'ة'];
+    return null;
+  }
   var originalSpeakText = window.speakText;
   var currentAudio = null;
+  /* احتياط النصوص المتولدة لحظيًا فقط: اختيار أفضل صوت عربي متاح على الجهاز وتقسيم الجمل. */
+  function speakDynamicFallback(text){
+    try {
+      if (!('speechSynthesis' in window)) { if (originalSpeakText) originalSpeakText(text); return; }
+      window.speechSynthesis.cancel();
+      var voices = window.speechSynthesis.getVoices() || [];
+      var arabic = voices.filter(function(v){ return /^ar([-_]|$)/i.test(v.lang || ''); });
+      var preferred = arabic.find(function(v){ return /ar[-_]SA/i.test(v.lang || '') && /hamed|zariyah/i.test(v.name || ''); })
+        || arabic.find(function(v){ return /ar[-_]SA/i.test(v.lang || ''); })
+        || arabic[0] || null;
+      var parts = String(text || '').match(/[^.!؟?\n]+[.!؟?]?/g) || [String(text || '')];
+      parts.map(function(p){ return p.trim(); }).filter(Boolean).forEach(function(part){
+        var utter = new SpeechSynthesisUtterance(part);
+        utter.lang = preferred ? preferred.lang : 'ar-SA';
+        if (preferred) utter.voice = preferred;
+        utter.rate = 0.8;
+        window.speechSynthesis.speak(utter);
+      });
+    } catch(e) { if (originalSpeakText) originalSpeakText(text); }
+  }
   window.speakText = function(text){
-    var key = String(text || '').trim();
-    var file = WORD_AUDIO_FILES[key];
-    if (!file) { if (originalSpeakText) originalSpeakText(text); return; }
+    /* الحرف المجرد أو بالحركات: صوت الجهاز القديم كما كان، قبل أي ربط مسجل. */
+    if (normalizeWordKey(text).length === 1) {
+      if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; }
+      if (originalSpeakText) originalSpeakText(text);
+      return;
+    }
+    var file = findWordAudioFile(text);
+    if (!file) { speakDynamicFallback(text); return; }
     try {
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; }
       currentAudio = new Audio('https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/' + file);
       var p = currentAudio.play();
-      if (p && p.catch) p.catch(function(){ if (originalSpeakText) originalSpeakText(text); });
-    } catch(e) { if (originalSpeakText) originalSpeakText(text); }
+      if (p && p.catch) p.catch(function(){ speakDynamicFallback(text); });
+    } catch(e) { speakDynamicFallback(text); }
   };
 })();

@@ -443,9 +443,7 @@ async function injectHomeTraining() {
       `<div style="margin-top:14px;"><button id="homeTrainingFinish" class="btn" style="background:#10B981;color:white;border:none;padding:12px 26px;border-radius:50px;font-size:16px;cursor:pointer;">✅ أنهيت تدريبي</button></div>`;
     area.querySelectorAll('.home-word').forEach(el => {
       el.onclick = () => {
-        const utter = new SpeechSynthesisUtterance(el.dataset.word);
-        utter.lang = 'ar-SA'; utter.rate = 0.6;
-        speechSynthesis.speak(utter);
+        if (typeof window.speakText === 'function') window.speakText(el.dataset.word);
         el.style.background = '#ECFDF5';
       };
     });
