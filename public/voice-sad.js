@@ -20,7 +20,7 @@ const LETTERS = "ءابتثجحخدذرزسشصضطظعغفقكلمنهوي";
 const TRAINING_CONSENT_TEXT = "أوافق اختياريًا على استخدام تسجيلات طفلي الصوتية، بعد إخفاء اسمه وبياناته الدالة عليه، في تطوير نموذج منارة النطق لتحسين كشف أخطاء النطق. أفهم أن رفضي لا يؤثر في استفادة طفلي من المنصة، وأستطيع سحب هذه الموافقة في أي وقت.";
 
 let processor = null, ctcModel = null, loadSeconds = null, loading = null;
-let recorder = null, chunks = [], recording = false, stopTimer = null, countTimer = null;
+let recorder = null, chunks = [], recording = false, starting = false, stopTimer = null, countTimer = null;
 let currentWord = null, currentAudioUrl = null;
 
 /* ─── موافقة التدريب الاختيارية في تسجيل الطالب الجديد ─── */
@@ -99,35 +99,54 @@ function amendPrivacyPolicy() {
 /* ─── لوحة الاستماع وأزرار الميكروفون بجانب كلمات الصاد ─── */
 function ensurePanel(anchorEl) {
   let panel = document.getElementById("voiceSadPanel");
-  if (panel) return panel;
+  if (panel && document.getElementById("voiceSadStatus") &&
+      document.getElementById("voiceSadPlayer") && document.getElementById("voiceSadResult"))
+    return panel;
+  if (panel) panel.remove();
   panel = document.createElement("div");
   panel.id = "voiceSadPanel";
-  panel.style.cssText = "background:#F0FDFA;border:2px solid #99F6E4;border-radius:16px;padding:14px;margin:14px 0;text-align:right;";
+  // لوحة ثابتة أسفل الشاشة: كانت اللوحة تُزرع أعلى بطاقة الجلسة بعيدًا
+  // عن أزرار الكلمات، فعلى الهاتف تجري حالة التسجيل والتقييم خارج الشاشة
+  // ولا يراها المستخدم. الآن تظهر فور ضغط الميكروفون في موضع ثابت مرئي.
+  panel.style.cssText = "position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:99999;max-height:72vh;overflow-y:auto;background:#F0FDFA;border:2px solid #5EEAD4;border-radius:18px;padding:14px;text-align:right;box-shadow:0 12px 40px rgba(0,0,0,.28);display:none;";
   panel.innerHTML = `
-    <h4 style="margin:0 0 6px;color:#115E59;">🎙️ الاستماع لنطق كلمات الصاد — معاينة</h4>
-    <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:#334155;">
-      حمّل النموذج مرة واحدة على هذا الجهاز (نحو 86 ميغابايت، ويفضل Wi-Fi)، ثم اضغط الميكروفون بجانب أي كلمة وانطقها مرة واحدة خلال 4 ثوان.
-      التحليل داخل جهازك ولا يغادر صوتك الجهاز، والتسجيل مؤقت في ذاكرة الصفحة ويمسح عند إغلاقها أو تحديثها أو استبداله، ولا يُحفظ في السحابة في هذه المرحلة، للمسجل والزائر معًا.
-      الحكم الآلي مساعد يقترح نوع الخطأ، والحكم النهائي للمعلم بأذنه. تنبيه: تمييز الصاد من السين ضعيف في هذا النموذج، فإبدال الصاد سينًا يظهر «تشويه محتمل» لا جزمًا.
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <h4 style="margin:0;color:#115E59;font-size:16px;">🎙️ الاستماع لنطق كلمات الصاد — معاينة</h4>
+      <button type="button" id="voiceSadCloseBtn" aria-label="إغلاق" style="background:white;border:1px solid #99F6E4;border-radius:50%;width:32px;height:32px;cursor:pointer;font-size:15px;flex:none;">✕</button>
+    </div>
+    <p style="margin:8px 0 10px;font-size:12px;line-height:1.6;color:#334155;">
+      النموذج يُحمّل مرة واحدة على هذا الجهاز (نحو 86 ميغابايت، ويفضل Wi-Fi). انطق الكلمة مرة واحدة خلال 4 ثوان؛ التحليل داخل جهازك والتسجيل مؤقت لا يُحفظ في السحابة، للمسجل والزائر معًا.
+      الحكم الآلي مساعد والحكم النهائي للمعلم. تنبيه: تمييز الصاد من السين ضعيف في النموذج، فإبدالها سينًا يظهر «تشويه محتمل» لا جزمًا.
     </p>
     <button type="button" id="voiceSadLoadBtn" style="background:#0F766E;color:white;border:none;border-radius:50px;padding:10px 22px;font-weight:bold;cursor:pointer;font-family:inherit;">حمّل النموذج</button>
-    <progress id="voiceSadLoadBar" max="100" value="0" style="display:none;width:100%;margin-top:10px;"></progress>
-    <div id="voiceSadStatus" style="margin-top:8px;font-size:13px;font-weight:bold;color:#115E59;"></div>
-    <progress id="voiceSadRecBar" max="40" value="40" style="display:none;width:100%;margin-top:8px;"></progress>
-    <audio id="voiceSadPlayer" controls style="display:none;width:100%;margin-top:10px;"></audio>
-    <div id="voiceSadResult" style="display:none;margin-top:12px;background:white;border-radius:12px;padding:12px;"></div>`;
-  const card = anchorEl.closest(".card") || anchorEl.parentElement;
-  card.insertBefore(panel, card.firstChild);
-  panel.querySelector("#voiceSadLoadBtn").onclick = loadModel;
+    <button type="button" id="voiceSadStopBtn" style="display:none;background:#DC2626;color:white;border:none;border-radius:50px;padding:10px 22px;font-weight:bold;cursor:pointer;font-family:inherit;">⏹️ إيقاف التسجيل</button>
+    <progress id="voiceSadLoadBar" max="100" value="0" style="display:none;width:100%;margin-top:10px;height:14px;"></progress>
+    <div id="voiceSadStatus" style="margin-top:8px;font-size:15px;font-weight:bold;line-height:1.7;color:#115E59;"></div>
+    <progress id="voiceSadRecBar" max="40" value="40" style="display:none;width:100%;margin-top:8px;height:16px;"></progress>
+    <div id="voiceSadResult" style="display:none;margin-top:12px;background:white;border-radius:12px;padding:12px;"></div>
+    <audio id="voiceSadPlayer" controls style="display:none;width:100%;margin-top:10px;"></audio>`;
+  document.body.appendChild(panel);
+  panel.querySelector("#voiceSadLoadBtn").onclick = () => { showPanel(); loadModel(); };
+  panel.querySelector("#voiceSadStopBtn").onclick = () => { if (recording && recorder) recorder.stop(); };
+  panel.querySelector("#voiceSadCloseBtn").onclick = () => { panel.style.display = "none"; };
+  return panel;
+}
+
+function showPanel() {
+  const panel = ensurePanel(document.body);
+  if (panel.style.display !== "block") panel.scrollTop = 0;
+  panel.style.display = "block";
   return panel;
 }
 
 function setStatus(text) {
+  showPanel();
   const el = document.getElementById("voiceSadStatus");
   if (el) el.textContent = text;
 }
 
 async function loadModel() {
+  showPanel();
   if (ctcModel) { setStatus("النموذج جاهز."); return true; }
   if (loading) return loading;
   const btn = document.getElementById("voiceSadLoadBtn");
@@ -141,6 +160,7 @@ async function loadModel() {
       files[p.file] = p.progress || 0;
       const vals = Object.values(files);
       bar.value = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+      setStatus("جارٍ تحميل النموذج… " + bar.value + "٪ (مرة واحدة على هذا الجهاز)");
     }
   };
   const t0 = performance.now();
@@ -155,7 +175,7 @@ async function loadModel() {
       loadSeconds = ((performance.now() - t0) / 1000).toFixed(1);
       if (bar) bar.value = 100;
       setStatus("النموذج جاهز. وقت التحميل والتهيئة: " + loadSeconds + " ثانية. اضغط الميكروفون بجانب أي كلمة.");
-      if (btn) btn.textContent = "النموذج جاهز";
+      if (btn) { btn.textContent = "النموذج جاهز"; btn.style.display = "none"; }
       return true;
     } catch (e) {
       console.error(e);
@@ -198,46 +218,78 @@ function attachMicButtons() {
 }
 
 async function recordWord(word, btn) {
-  if (recording) { recorder.stop(); return; }
-  if (!(await loadModel())) return;
+  if (recording) { if (recorder) recorder.stop(); return; }
+  if (starting) { setStatus("لحظة… ما زلنا نجهّز النموذج أو الميكروفون، انتظر ظهور «يسجّل الآن» ثم انطق."); return; }
+  starting = true;
   currentWord = word;
+  showPanel();
+  const resultEl = document.getElementById("voiceSadResult");
+  if (resultEl) resultEl.style.display = "none";
+  const playerEl = document.getElementById("voiceSadPlayer");
+  if (playerEl) playerEl.style.display = "none";
   try {
+    setStatus(ctcModel
+      ? "نجهّز الميكروفون لكلمة «" + word + "»…"
+      : "أول مرة: نحمّل النموذج قبل التسجيل، انتظر حتى يظهر «يسجّل الآن» ثم انطق «" + word + "».");
+    if (!(await loadModel())) { starting = false; return; }
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     chunks = [];
     recorder = new MediaRecorder(stream);
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onerror = () => {
+      recording = false; starting = false;
+      stream.getTracks().forEach(t => t.stop());
+      btn.textContent = "🎤";
+      const stopBtn = document.getElementById("voiceSadStopBtn");
+      if (stopBtn) stopBtn.style.display = "none";
+      setStatus("حدث خطأ في التسجيل. حاول مرة أخرى، وإن تكرر أخبرنا بما ظهر لك.");
+    };
     recorder.onstop = async () => {
-      recording = false;
+      recording = false; starting = false;
       clearTimeout(stopTimer); clearInterval(countTimer);
+      showPanel();
       const bar = document.getElementById("voiceSadRecBar");
       if (bar) bar.style.display = "none";
+      const stopBtn = document.getElementById("voiceSadStopBtn");
+      if (stopBtn) stopBtn.style.display = "none";
       stream.getTracks().forEach(t => t.stop());
       btn.textContent = "🎤";
       const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      if (!blob.size) {
+        setStatus("لم يصلنا صوت في هذا التسجيل. اضغط الميكروفون وانطق الكلمة مرة واحدة خلال 4 ثوان.");
+        return;
+      }
       if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
       currentAudioUrl = URL.createObjectURL(blob);
       const player = document.getElementById("voiceSadPlayer");
       if (player) { player.src = currentAudioUrl; player.style.display = "block"; }
+      setStatus("انتهى التسجيل. جارٍ تحليل النطق داخل جهازك…");
       await analyze(blob, word);
     };
     recorder.start();
     recording = true;
+    starting = false;
     btn.textContent = "⏹️";
-    setStatus("يسجّل الآن… انطق مرة واحدة: " + word + " — يقفل التسجيل تلقائيًا بعد 4 ثوان، أو اضغط الميكروفون للإيقاف المبكر.");
+    const stopBtn = document.getElementById("voiceSadStopBtn");
+    if (stopBtn) stopBtn.style.display = "inline-block";
+    showPanel();
+    setStatus("🔴 يسجّل الآن… انطق مرة واحدة: " + word + " — يقفل التسجيل تلقائيًا بعد 4 ثوان، أو اضغط «إيقاف التسجيل».");
     const bar = document.getElementById("voiceSadRecBar");
     if (bar) {
       bar.style.display = "block";
       let remain = 40; bar.value = remain;
       countTimer = setInterval(() => {
         remain--; bar.value = Math.max(0, remain);
-        if (remain > 0) setStatus("يسجّل الآن… انطق: " + word + " — بقي " + Math.ceil(remain / 10) + " ثوان ويقفل تلقائيًا.");
+        if (remain > 0) setStatus("🔴 يسجّل الآن… انطق: " + word + " — بقي " + Math.ceil(remain / 10) + " ثوان ويقفل تلقائيًا.");
         if (remain <= 0) clearInterval(countTimer);
       }, 100);
     }
-    stopTimer = setTimeout(() => { if (recording) recorder.stop(); }, 4000);
+    stopTimer = setTimeout(() => { if (recording && recorder) recorder.stop(); }, 4000);
   } catch (e) {
     console.error(e);
-    setStatus("تعذر فتح الميكروفون: اسمح للمتصفح باستخدامه ثم حاول مجددًا.");
+    starting = false; recording = false;
+    btn.textContent = "🎤";
+    setStatus("تعذر فتح الميكروفون: اسمح للمتصفح باستخدامه ثم حاول مجددًا. (" + (e && e.name ? e.name : e) + ")");
   }
 }
 
@@ -365,6 +417,7 @@ function decide(targetScore, scored, word) {
 }
 
 async function analyze(blob, word) {
+  showPanel();
   setStatus("جارٍ تحليل النطق داخل جهازك…");
   try {
     const rawAudio = await blobTo16k(blob);
@@ -391,6 +444,7 @@ async function analyze(blob, word) {
     const scored = list.map(c => ({ ...c, score: ctcScore(logp, c.form) }));
     const cls = decide(targetScore, scored, word);
     const proc = ((performance.now() - t0) / 1000).toFixed(1);
+    showPanel();
     const result = document.getElementById("voiceSadResult");
     if (result) {
       result.style.display = "block";
@@ -403,10 +457,22 @@ async function analyze(blob, word) {
           فارق الترجيح: <strong>${cls.margin ? cls.margin.toFixed(1) : "—"}</strong> — وقت المعالجة: <strong>${proc} ثانية</strong>${loadSeconds ? " — وقت تحميل النموذج: <strong>" + loadSeconds + " ثانية</strong>" : ""}
         </div>`;
     }
+    const panelEl = document.getElementById("voiceSadPanel");
+    if (panelEl && result) panelEl.scrollTop = Math.max(0, result.offsetTop - 10);
     setStatus("حلّلنا تسجيلًا مدته " + (rawAudio.length / 16000).toFixed(1) + " ثانية. يمكنك إعادة سماع تسجيلك أعلاه، أو التسجيل مرة أخرى. التسجيل لا يُحفظ ويمسح عند إغلاق الصفحة.");
   } catch (e) {
     console.error(e);
-    setStatus("حدث خطأ أثناء التحليل: " + (e && e.message ? e.message : e));
+    showPanel();
+    const result = document.getElementById("voiceSadResult");
+    if (result) {
+      result.style.display = "block";
+      result.innerHTML = `<div style="font-size:18px;font-weight:900;color:#B45309;">تعذر التحليل</div>
+        <div style="margin-top:6px;font-size:14px;line-height:1.8;color:#334155;">
+          تسجيلك موجود في المشغل أعلاه ويمكنك سماعه، لكن التحليل توقف: ${e && e.message ? e.message : e}<br>
+          أعد التسجيل مرة أخرى، وإن تكرر الخطأ أرسل لنا صورة هذه الرسالة.
+        </div>`;
+    }
+    setStatus("تعذر التحليل، والتفصيل في صندوق النتيجة أسفل اللوحة.");
   }
 }
 
