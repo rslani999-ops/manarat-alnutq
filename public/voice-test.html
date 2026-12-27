@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>معاينة تجريبية — الاستماع للنطق | منارة النطق</title>
+<style>
+  :root{--teal:#0f766e;--teal-dark:#115e59;--gold:#f59e0b;--bg:#f0fdfa;--card:#fff;--text:#134e4a;--muted:#5f7a76;--border:#ccfbf1;--bad:#b45309;--good:#15803d}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.7}
+  main{max-width:560px;margin:0 auto;padding:16px 14px 40px}
+  header{text-align:center;padding:14px 0 4px}
+  header .logo{font-size:26px;font-weight:800;color:var(--teal-dark)}
+  header .logo span{color:var(--gold)}
+  header p{margin:2px 0;color:var(--muted);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 2px 10px rgba(15,118,110,.06)}
+  .warn{border-color:#fde68a;background:#fffbeb}
+  h2{font-size:17px;margin:0 0 8px;color:var(--teal-dark)}
+  p{margin:6px 0;font-size:15px}
+  .small{font-size:13px;color:var(--muted)}
+  label{font-size:14px;font-weight:700;display:block;margin-bottom:6px}
+  select{width:100%;padding:12px;font-size:16px;border:1px solid var(--border);border-radius:12px;background:#fff;color:var(--text)}
+  .word{text-align:center;padding:10px 0 2px}
+  .word .big{font-size:64px;font-weight:800;line-height:1.2}
+  .word .meta{color:var(--muted);font-size:15px}
+  .word .meta b{color:var(--teal);font-size:20px}
+  button{width:100%;padding:15px;font-size:17px;font-weight:800;border:none;border-radius:14px;cursor:pointer;margin-top:10px}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btn-teal{background:var(--teal);color:#fff}
+  .btn-gold{background:var(--gold);color:#451a03}
+  .btn-stop{background:#dc2626;color:#fff}
+  .btn-ghost{background:#fff;color:var(--teal-dark);border:2px solid var(--border)}
+  progress{width:100%;height:14px;margin-top:10px;accent-color:var(--teal)}
+  .status{font-size:14px;color:var(--muted);min-height:24px;margin-top:8px;text-align:center}
+  .result{text-align:center}
+  .result .verdict{font-size:26px;font-weight:800;margin:6px 0}
+  .result .heard{font-size:22px}
+  .result .heard b{color:var(--teal-dark)}
+  .nums{display:flex;gap:8px;margin-top:12px}
+  .nums div{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:8px 4px;text-align:center}
+  .nums .n{font-size:19px;font-weight:800;color:var(--teal-dark)}
+  .nums .t{font-size:12px;color:var(--muted)}
+  audio{width:100%;margin-top:10px}
+  ol{margin:6px 0;padding-inline-start:22px;font-size:15px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">منارة <span>النطق</span></div>
+    <p>معاينة تجريبية لميزة الاستماع للنطق — ليست جزءًا من الموقع الرسمي بعد</p>
+  </header>
+
+  <section class="card warn">
+    <h2>قبل أن تبدأ</h2>
+    <ol>
+      <li>اختر كلمة، ثم حمّل النموذج مرة واحدة. يفضّل الاتصال بـ Wi-Fi.</li>
+      <li>التسجيل يقفل تلقائيًا بعد <b>4 ثوان</b>: انطق الكلمة مرة واحدة خلالها، أو أوقف التسجيل مبكرًا إن نطقت بسرعة. اخترنا 4 ثوان لا 3 لتمنح الطفل فرصة البدء دون استعجال، مع قص الصمت قبل التحليل.</li>
+      <li>سجّل نطقك <b>صحيحًا</b> مرة، ثم سجّله <b>خاطئًا عمدًا</b> مرة أخرى، وقارن نوع الخطأ الذي تسميه النتيجة.</li>
+      <li>الصوت لا يغادر جهازك إطلاقًا؛ التحليل داخل متصفحك، ولا يُحفظ التسجيل في أي مكان.</li>
+    </ol>
+    <p class="small">هذه عينة أولى لاختبار الفكرة، لا حكم نهائي على النطق. غيّرنا النموذج بعد فشل Whisper على هاتف ابومعاذ: النموذج الجديد Wav2Vec2 عربي حرفي، لا يكتب ما يخمنه، بل نقارن احتمالات الكلمة المستهدفة وإبدالاتها المتوقعة فقط.</p>
+    <p class="small"><b>أنواع مشاكل النطق المصنفة في المنصة</b> (DISORDER_TYPES في كود الموقع): طبيعي، إبدال، تشويه، حذف، إضافة، قلب، خنف، لجلجة، تأتأة / تلعثم، حبسة، بحة صوتية، خشونة الصوت، نعومة الصوت، بطء في الكلام، سرعة في الكلام، كلام طفولي.</p>
+    <p class="small">هذه العينة من كلمة واحدة تسمّي: <b>طبيعي، إبدال، حذف، إضافة، قلب</b>، وتشير إلى <b>تشويه محتمل</b> دون جزم. أما خنف ولجلجة وتأتأة / تلعثم وحبسة وبحة صوتية وخشونة الصوت ونعومة الصوت وبطء في الكلام وسرعة في الكلام وكلام طفولي فتحتاج سماع المعلم أو اختبارًا أوسع بجمل وطلاقة وصوت دقيق، فلا تدّعي العينة كشفها.</p>
+  </section>
+
+  <section class="card">
+    <h2>١ — النموذج</h2>
+    <label for="modelSel">اختر النموذج الجاهز المجاني</label>
+    <select id="modelSel">
+      <option value="onnx-community/wav2vec2-base-arabic-without-reused-en-token-ids-v1-ONNX" data-size="نحو 86 ميغابايت" selected>Wav2Vec2 عربي حرفي q4 (أول تحميل نحو 86 ميغابايت)</option>
+    </select>
+    <p class="small">يُحمّل النموذج مرة واحدة ثم يبقى في ذاكرة المتصفح، فلا يتكرر التحميل في الزيارات التالية على الجهاز نفسه غالبًا.</p>
+    <button id="loadBtn" class="btn-teal">حمّل النموذج</button>
+    <progress id="loadBar" class="hidden" max="100" value="0"></progress>
+    <div id="loadStatus" class="status">النموذج غير محمّل بعد.</div>
+  </section>
+
+  <section class="card">
+    <h2>٢ — الكلمة المستهدفة</h2>
+    <label for="wordSel">كلمات من مكتبة المنصة فقط</label>
+    <select id="wordSel"></select>
+    <div class="word">
+      <div class="big" id="wordBig"></div>
+      <div class="meta">الحرف المستهدف: <b id="wordLetter"></b> — موضعه: <span id="wordPos"></span></div>
+      <div class="meta small" id="wordSubs"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>٣ — التسجيل</h2>
+    <button id="recBtn" class="btn-gold" disabled>ابدأ التسجيل وانطق الكلمة</button>
+    <progress id="recBar" class="hidden" max="40" value="40"></progress>
+    <div id="recCount" class="status hidden"></div>
+    <div id="recStatus" class="status">حمّل النموذج أولًا لتفعيل التسجيل.</div>
+    <audio id="player" controls class="hidden"></audio>
+  </section>
+
+  <section class="card result hidden" id="resultCard">
+    <h2>النتيجة</h2>
+    <div class="verdict" id="verdict"></div>
+    <div class="heard">الكلمة المستهدفة: <b id="targetText"></b></div>
+    <div class="heard">أقرب صورة لنطقك: <b id="heardText"></b></div>
+    <p class="small" id="verdictNote"></p>
+    <div class="nums">
+      <div><div class="n" id="scoreNum">—</div><div class="t">فارق الترجيح*</div></div>
+      <div><div class="n" id="procNum">—</div><div class="t">وقت المعالجة</div></div>
+      <div><div class="n" id="loadNum">—</div><div class="t">وقت تحميل النموذج</div></div>
+    </div>
+    <p class="small">* فارق الترجيح هو الفرق بين احتمالات الصور المقارنة داخل النموذج (وحدة لوغاريتمية)؛ كلما كبر كان التمييز أوضح. الحكم النهائي للمعلم بأذنه، فالنموذج مساعد يقترح نوع الخطأ ولا يقيس التشويه الصوتي الدقيق بثقة.</p>
+  </section>
+</main>
+
+<script type="module">
+import { AutoProcessor, AutoModelForCTC, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
+env.allowLocalModels = false;
+env.useBrowserCache = true;
+
+// كلمات موجودة فعلًا في مكتبة المنصة (تحققنا من public/word-audio.js)
+// subs: صور الإبدال المتوقعة للحرف المستهدف فقط
+const WORDS = [
+  { word:"كلب", letter:"ك", pos:"أول الكلمة", subs:[{form:"تلب",note:"إبدال الكاف تاء"},{form:"قلب",note:"إبدال الكاف قافًا"}] },
+  { word:"سمك", letter:"ك", pos:"آخر الكلمة", subs:[{form:"سمت",note:"إبدال الكاف تاء"},{form:"سمق",note:"إبدال الكاف قافًا"}] },
+  { word:"قلب", letter:"ق", pos:"أول الكلمة", subs:[{form:"كلب",note:"إبدال القاف كافًا"},{form:"تلب",note:"إبدال القاف تاء"}] },
+  { word:"شمس", letter:"ش", pos:"أول الكلمة", subs:[{form:"سمس",note:"إبدال الشين سينًا"}] },
+  { word:"صيف", letter:"ص", pos:"أول الكلمة", subs:[{form:"سيف",note:"إبدال الصاد سينًا"}] },
+  { word:"باب", letter:"ب", pos:"أول الكلمة", subs:[{form:"تاب",note:"إبدال الباء تاء"},{form:"ماب",note:"إبدال الباء ميمًا"}] },
+  { word:"تمر", letter:"ت", pos:"أول الكلمة", subs:[{form:"طمر",note:"إبدال التاء طاء"},{form:"كمر",note:"إبدال التاء كافًا"},{form:"تمل",note:"إبدال الراء لامًا"}] },
+  { word:"عنب", letter:"ع", pos:"أول الكلمة", subs:[{form:"أنب",note:"إبدال العين همزة"}] },
+];
+
+const $ = id => document.getElementById(id);
+const wordSel = $("wordSel"), modelSel = $("modelSel");
+WORDS.forEach((w,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=w.word+" — حرف "+w.letter+" ("+w.pos+")"; wordSel.appendChild(o); });
+
+function showWord(){
+  const w = WORDS[wordSel.value];
+  $("wordBig").textContent = w.word;
+  $("wordLetter").textContent = w.letter;
+  $("wordPos").textContent = w.pos;
+  $("wordSubs").textContent = "الإبدالات المتوقعة التي نقارن بها: " + w.subs.map(s=>s.form+" ("+s.note+")").join("، ");
+  $("resultCard").classList.add("hidden");
+}
+wordSel.addEventListener("change", showWord);
+showWord();
+
+let processor = null, ctcModel = null, loadedModel = null, loadSeconds = null;
+// مفردات النموذج الحرفي كما في vocab.json بالمستودع، والفراغ <pad> رقمه 33
+const VOCAB = {"ء":1,"ؤ":2,"ئ":3,"ا":4,"ب":5,"ت":6,"ث":7,"ج":8,"ح":9,"خ":10,"د":11,"ذ":12,"ر":13,"ز":14,"س":15,"ش":16,"ص":17,"ض":18,"ط":19,"ظ":20,"ع":21,"غ":22,"ف":23,"ق":24,"ك":25,"ل":26,"م":27,"ن":28,"ه":29,"و":30,"ي":31,"<unk>":32,"<pad>":33,"|":0};
+const BLANK = VOCAB["<pad>"];
+
+$("loadBtn").addEventListener("click", async () => {
+  const model = modelSel.value;
+  const size = modelSel.selectedOptions[0].dataset.size;
+  $("loadBtn").disabled = true; modelSel.disabled = true;
+  $("loadBar").classList.remove("hidden"); $("loadBar").value = 0;
+  $("loadStatus").textContent = "جارٍ تحميل النموذج ("+size+")… قد يستغرق وقتًا حسب الاتصال.";
+  const files = {};
+  const progress_callback = p => {
+    if (p.status === "progress" && p.file) {
+      files[p.file] = p.progress || 0;
+      const vals = Object.values(files);
+      $("loadBar").value = Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+    }
+  };
+  const t0 = performance.now();
+  try {
+    processor = await AutoProcessor.from_pretrained(model, { progress_callback });
+    ctcModel = await AutoModelForCTC.from_pretrained(model, { dtype: "q4", progress_callback });
+    loadedModel = model;
+    loadSeconds = ((performance.now()-t0)/1000).toFixed(1);
+    $("loadBar").value = 100;
+    $("loadStatus").textContent = "النموذج جاهز. وقت التحميل والتهيئة: " + loadSeconds + " ثانية.";
+    $("recBtn").disabled = false;
+    $("recStatus").textContent = "اضغط زر التسجيل وانطق الكلمة مرة واحدة خلال 4 ثوان؛ سيقفل التسجيل تلقائيًا، أو أوقفه مبكرًا.";
+  } catch (e) {
+    console.error(e);
+    $("loadStatus").textContent = "تعذر تحميل النموذج: " + (e && e.message ? e.message : e) + " — تأكد من الاتصال وحاول مجددًا.";
+  } finally {
+    $("loadBtn").disabled = false; modelSel.disabled = false;
+  }
+});
+
+let recorder = null, chunks = [], recording = false, stopTimer = null, countTimer = null;
+const REC_SECONDS = 4;
+
+$("recBtn").addEventListener("click", async () => {
+  if (recording) { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      recording = false; clearTimeout(stopTimer); clearInterval(countTimer);
+      $("recBar").classList.add("hidden"); $("recCount").classList.add("hidden");
+      stream.getTracks().forEach(t=>t.stop());
+      $("recBtn").textContent = "ابدأ التسجيل وانطق الكلمة";
+      $("recBtn").className = "btn-gold";
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const player = $("player");
+      player.src = URL.createObjectURL(blob);
+      player.classList.remove("hidden");
+      await analyze(blob);
+    };
+    recorder.start();
+    recording = true;
+    $("recBtn").textContent = "إيقاف التسجيل مبكرًا";
+    $("recBtn").className = "btn-stop";
+    $("recStatus").textContent = "يسجّل الآن… انطق مرة واحدة: " + WORDS[wordSel.value].word;
+    const bar=$("recBar"), cnt=$("recCount");
+    bar.classList.remove("hidden"); cnt.classList.remove("hidden");
+    let remain = REC_SECONDS*10; bar.value = remain;
+    cnt.textContent = "يقفل التسجيل تلقائيًا بعد " + REC_SECONDS + " ثوان";
+    countTimer = setInterval(()=>{
+      remain--; bar.value = Math.max(0,remain);
+      cnt.textContent = "بقي " + Math.ceil(Math.max(0,remain)/10) + " ثوان — يقفل تلقائيًا";
+      if (remain<=0) clearInterval(countTimer);
+    },100);
+    stopTimer = setTimeout(()=>{ if (recording) recorder.stop(); }, REC_SECONDS*1000);
+  } catch (e) {
+    console.error(e);
+    $("recStatus").textContent = "تعذر فتح الميكروفون: اسمح للمتصفح باستخدامه ثم حاول مجددًا.";
+  }
+});
+
+async function blobTo16k(blob){
+  const buf = await blob.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(buf);
+  const off = new OfflineAudioContext(1, Math.ceil(decoded.duration*16000), 16000);
+  const src = off.createBufferSource(); src.buffer = decoded;
+  src.connect(off.destination); src.start();
+  const rendered = await off.startRendering();
+  ctx.close();
+  return rendered.getChannelData(0);
+}
+
+// قص الصمت الطويل من الطرفين قبل التحليل: تسجيل 5 ثوان أغلبه صمت
+// جعل النموذج الخفيف يهلوس نصًا مكررًا. نبقي هامش 0.8 ثانية حول الكلمة
+// لأن القص الضيق جرّح بداية بعض الحروف في اختبارنا.
+function trimSilence(audio, sr=16000){
+  const frame=Math.floor(sr*0.02); let peak=0;
+  for(let i=0;i<audio.length;i++) peak=Math.max(peak,Math.abs(audio[i]));
+  if(!peak) return audio;
+  const thr=Math.max(0.002, peak*0.015); let first=-1,last=-1;
+  for(let s=0;s+frame<=audio.length;s+=frame){
+    let sum=0; for(let i=s;i<s+frame;i++) sum+=audio[i]*audio[i];
+    if(Math.sqrt(sum/frame)>thr){ if(first<0)first=s; last=s+frame; }
+  }
+  if(first<0) return audio;
+  const pad=Math.floor(sr*0.8);
+  let out=audio.slice(Math.max(0,first-pad), Math.min(audio.length,last+pad));
+  // رفع مستوى الصوت الخافت بلطف دون تجاوز الحد
+  if(peak<0.5){ const g=Math.min(4,0.9/peak); out=out.map(v=>Math.max(-1,Math.min(1,v*g))); }
+  return out;
+}
+
+function normalize(s){
+  return (s||"")
+    .replace(/[ً-ٰٟ]/g,"")          // التشكيل
+    .replace(/[إأآٱ]/g,"ا").replace(/ؤ/g,"و").replace(/ئ/g,"ي")
+    .replace(/ة/g,"ه").replace(/ى/g,"ي")
+    .replace(/[^ء-ي\s]/g," ")
+    .trim().split(/\s+/).filter(Boolean).join(" ");
+}
+
+function lev(a,b){
+  const m=a.length,n=b.length, d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);
+  for(let j=0;j<=n;j++) d[0][j]=j;
+  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+const similarity = (a,b)=> (!a.length && !b.length) ? 100 : Math.round(100*(1-lev(a,b)/Math.max(a.length,b.length)));
+
+
+// مقارنة احتمالات مقيدة (CTC): لا نطلب من النموذج كتابة ما يخمنه كما فعل
+// Whisper فهلوس و«صحّح» الخطأ، بل نحسب احتمال كل صورة متوقعة للكلمة
+// المستهدفة: هي نفسها، وإبدالات حرف واحد في أي موضع، وحذف حرف، وإضافة
+// حرف، وقلب ترتيب حرفين متجاورين. الأنواع بمصطلحات المنصة نفسها
+// (DISORDER_TYPES في public/app.js). بقية أنواع المنصة (خنف، لجلجة،
+// تأتأة / تلعثم، حبسة، بحة صوتية، خشونة الصوت، نعومة الصوت، بطء في
+// الكلام، سرعة في الكلام، كلام طفولي) تحتاج سماع المعلم أو اختبارًا أوسع.
+// ملاحظة: «إقلاب» مصطلح تجويدي لا نستخدمه هنا؛ المقصود هو الإبدال.
+// عتبات القرار معايرة من اختبارنا بملفات المنصة وعينتي إبدال مولدتين
+// بنفس صوتها (تمر/تمل، كلب/تلب/قلب): الإبدال الصحيح فاق الهدف بأكثر
+// من 4 وحدات، بينما الصور الخاطئة للكلمات الصحيحة لم تتجاوز 2.8.
+const LETTERS = "ءابتثجحخدذرزسشصضطظعغفقكلمنهوي";
+
+function logAdd(a,b){
+  if (a < -1e29) return b; if (b < -1e29) return a;
+  const m = Math.max(a,b); return m + Math.log(Math.exp(a-m)+Math.exp(b-m));
+}
+function ctcScore(logp, form){
+  const seq = [...form].map(c=>VOCAB[c]);
+  if (seq.some(v=>v===undefined)) return -1e30;
+  const ext=[BLANK]; for (const t of seq) ext.push(t,BLANK);
+  const S=ext.length, T=logp.length;
+  let prev=new Float64Array(S).fill(-1e30);
+  prev[0]=logp[0][BLANK]; if(S>1) prev[1]=logp[0][ext[1]];
+  for(let t=1;t<T;t++){
+    const cur=new Float64Array(S).fill(-1e30);
+    for(let s=0;s<S;s++){
+      let v=prev[s];
+      if(s>0) v=logAdd(v,prev[s-1]);
+      if(s>1 && ext[s]!==BLANK && ext[s]!==ext[s-2]) v=logAdd(v,prev[s-2]);
+      cur[s]=v+logp[t][ext[s]];
+    }
+    prev=cur;
+  }
+  return logAdd(prev[S-1], S>1?prev[S-2]:-1e30);
+}
+
+function candidates(w){
+  const target = normalize(w.word);
+  const map = new Map();
+  const add=(form,type,note)=>{ if(form && form!==target && !map.has(form)) map.set(form,{form,type,note}); };
+  for (const s of w.subs) add(normalize(s.form),"إبدال",s.note);
+  for(let i=0;i<target.length;i++)
+    for(const L of LETTERS)
+      add(target.slice(0,i)+L+target.slice(i+1),"إبدال","أبدل حرف «"+target[i]+"» بحرف «"+L+"»");
+  for(let i=0;i<target.length-1;i++)
+    if(target[i]!==target[i+1])
+      add(target.slice(0,i)+target[i+1]+target[i]+target.slice(i+2),"قلب","عكس ترتيب حرفي «"+target[i]+"» و«"+target[i+1]+"»");
+  for(let i=0;i<target.length;i++)
+    add(target.slice(0,i)+target.slice(i+1),"حذف","حذف حرف «"+target[i]+"»");
+  for(let i=0;i<=target.length;i++)
+    for(const L of LETTERS)
+      if(!"اوي".includes(L)) // حروف المد تقابل الحركات، لا نعدّها إضافة
+        add(target.slice(0,i)+L+target.slice(i),"إضافة","أُضيف حرف «"+L+"» إلى الكلمة");
+  return { target, list:[...map.values()] };
+}
+
+function decide(targetScore, scored, w){
+  const target = normalize(w.word);
+  const sameLen = scored.filter(c=>c.form.length===target.length);
+  const bestSame = sameLen.reduce((a,c)=>!a||c.score>a.score?c:a,null);
+  const bestOther = scored.filter(c=>c.form.length!==target.length)
+                          .reduce((a,c)=>!a||c.score>a.score?c:a,null);
+  const perChar = targetScore/target.length;
+  if (bestSame && bestSame.score - targetScore > 3)
+    return { type:bestSame.type, form:bestSame.form, margin:bestSame.score-targetScore,
+             note:bestSame.note+" — أقرب صورة لنطقك «"+bestSame.form+"» بدل «"+target+"»، بفارق ترجيح واضح." };
+  if (bestOther && bestOther.score - Math.max(targetScore, bestSame?bestSame.score:-1e30) > 3.5)
+    return { type:bestOther.type, form:bestOther.form, margin:bestOther.score-targetScore,
+             note:bestOther.note+" — أقرب صورة لنطقك «"+bestOther.form+"» بدل «"+target+"»، بفارق ترجيح واضح." };
+  if (perChar < -3.5)
+    return { type:"غير واضح", form:bestSame?bestSame.form:"—", margin:0,
+             note:"لم يجد النموذج صورة قريبة بما يكفي من «"+target+"» أو إبدالاتها. أعد التسجيل في مكان هادئ وانطق الكلمة وحدها." };
+  const altMargin = bestSame ? bestSame.score-targetScore : 0;
+  if (altMargin > 1.5 || perChar < -1.8)
+    return { type:"تشويه محتمل", form:bestSame?bestSame.form:target, margin:Math.max(0,altMargin),
+             note:"نطقك قريب من «"+target+"» لكنه لا يطابقها ولا يطابق إبدالًا واضحًا بفارق كافٍ. قد يكون تشويهًا في نطق حرف، لكن هذا النموذج لا يقيس التشويه الدقيق بثقة، فيحتاج سماع المعلم وحكمه." };
+  return { type:"طبيعي", form:target, margin:Math.max(0,targetScore-(bestSame?bestSame.score:targetScore)),
+           note:"رجّح النموذج الكلمة المستهدفة «"+target+"» على إبدالاتها المتوقعة. إن كنت نطقتها خاطئة عمدًا وظهرت هذه النتيجة، فالنموذج لم يكشف الخطأ." };
+}
+
+async function analyze(blob){
+  const w = WORDS[wordSel.value];
+  $("recStatus").textContent = "جارٍ تحليل النطق داخل جهازك…";
+  $("recBtn").disabled = true;
+  try {
+    const rawAudio = await blobTo16k(blob);
+    let audio = trimSilence(rawAudio);
+    // النموذج الحرفي يحتاج سياق صمت حول الكلمة؛ في اختبارنا كانت الكلمة
+    // وحدها دون هامش أضعف بكثير. نكمل الصمت إلى 2.2 ثانية على الأقل.
+    const MIN = Math.floor(16000*2.2);
+    if (audio.length < MIN){
+      const padded = new Float32Array(MIN);
+      padded.set(audio, Math.floor((MIN-audio.length)/2));
+      audio = padded;
+    }
+    const t0 = performance.now();
+    const inputs = await processor(audio);
+    const { logits } = await ctcModel(inputs);
+    const [B,T,V] = logits.dims, data = logits.data, logp = [];
+    for(let t=0;t<T;t++){
+      let m=-Infinity; for(let i=0;i<V;i++) m=Math.max(m,data[t*V+i]);
+      let sm=0; for(let i=0;i<V;i++) sm+=Math.exp(data[t*V+i]-m);
+      const lse=m+Math.log(sm), row=new Float64Array(V);
+      for(let i=0;i<V;i++) row[i]=data[t*V+i]-lse;
+      logp.push(row);
+    }
+    const { target, list } = candidates(w);
+    const targetScore = ctcScore(logp, target);
+    const scored = list.map(c=>({...c, score:ctcScore(logp,c.form)}));
+    const cls = decide(targetScore, scored, w);
+    const proc = ((performance.now()-t0)/1000).toFixed(1);
+    $("verdict").textContent = cls.type;
+    $("verdict").style.color = cls.type === "طبيعي" ? "var(--good)" : "var(--bad)";
+    $("targetText").textContent = w.word + " (الحرف " + w.letter + "، " + w.pos + ")";
+    $("heardText").textContent = cls.form;
+    $("verdictNote").textContent = cls.note + " الحكم النهائي للمعلم بأذنه.";
+    $("scoreNum").textContent = cls.margin ? cls.margin.toFixed(1) : "—";
+    $("procNum").textContent = proc + " ث";
+    $("loadNum").textContent = loadSeconds ? loadSeconds + " ث" : "—";
+    $("resultCard").classList.remove("hidden");
+    $("recStatus").textContent = "حلّلنا تسجيلًا مدته " + (rawAudio.length/16000).toFixed(1) + " ثانية بعد قص الصمت وإكمال هامش حول الكلمة. يمكنك إعادة سماع تسجيلك أعلاه، أو التسجيل مرة أخرى.";
+  } catch (e) {
+    console.error(e);
+    $("recStatus").textContent = "حدث خطأ أثناء التحليل: " + (e && e.message ? e.message : e);
+  } finally {
+    $("recBtn").disabled = false;
+  }
+}
+</script>
+</body>
+</html>
