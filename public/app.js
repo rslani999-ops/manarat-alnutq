@@ -2571,7 +2571,7 @@ function renderHome(app) {
   stats.innerHTML = `
     <div class="home-stat"><strong>28</strong><span>حرفًا للتشخيص والتدريب</span></div>
     <div class="home-stat"><strong>+470</strong><span>بطاقة مصوّرة للحروف والكلمات</span></div>
-    <div class="home-stat"><strong>🎙️</strong><span>تدريب صوتي تفاعلي فوري</span></div>
+    <div class="home-stat"><strong>🎙️</strong><span>جلسات حروف وكلمات بالصور</span></div>
     <div class="home-stat"><strong>⭐</strong><span>نجوم واحتفال عند الإنجاز</span></div>
   `;
   app.appendChild(stats);
@@ -2642,7 +2642,7 @@ function renderHome(app) {
   trainingCard.innerHTML = `
     <img class="section-card-img" src="https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/manarat-section-training.webp" alt="تدريب الحروف التفاعلي" loading="lazy">
     <h3>تدريب الحروف التفاعلي</h3>
-    <p class="muted">تسجيل صوتي وتحليل فوري لنطق كل حرف</p>
+    <p class="muted">جلسات تدريب لكل حرف بالكلمات والصور والنطق المسجل</p>
     ${!state.user ? '<span class="guest-badge">جرّب بدون تسجيل</span>' : ''}
     <button class="btn btn-soft btn-sm">ابدأ التدريب</button>
   `;
@@ -2689,7 +2689,7 @@ function renderHome(app) {
     <h2>كيف تعمل المنصة؟</h2>
     <div class="home-steps">
       <div class="home-step"><span class="home-step-num">1</span><h3>شخّص النطق</h3><p class="muted">تشخيص 28 حرفًا مع الصوت والصورة لمعرفة الحروف التي تحتاج تدريبًا.</p></div>
-      <div class="home-step"><span class="home-step-num">2</span><h3>درّب خطوة بخطوة</h3><p class="muted">جلسات تدريب بالحروف والكلمات والصور والتسجيل الصوتي والتحليل الفوري.</p></div>
+      <div class="home-step"><span class="home-step-num">2</span><h3>درّب خطوة بخطوة</h3><p class="muted">جلسات تدريب بالحروف والكلمات والصور والنطق المسجل خطوة بخطوة.</p></div>
       <div class="home-step"><span class="home-step-num">3</span><h3>تابع التقدم والنجوم</h3><p class="muted">نجوم واحتفال عند الإنجاز ومتابعة مستمرة للتقدم.</p></div>
     </div>
     ${!state.user ? '<p class="home-save-note">💾 حفظ التقدم والاسم والنجوم والنقاط يكون بعد إنشاء الحساب — التجربة بدون تسجيل لا تحفظ شيئًا.</p>' : ''}
