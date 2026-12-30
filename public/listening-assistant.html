@@ -33,7 +33,7 @@
 <div class="wrap">
   <div class="card">
     <h1>مساعد استماع تجريبي</h1>
-    <div class="warn" id="disclaimer">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقته المقاسة في اختباراتنا نحو 91% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
+    <div class="warn" id="disclaimer">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقة تسميته نوع الاضطراب في اختباراتنا نحو 81% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
     <p class="small">التحليل يعمل كليًا على هذا الجهاز: صوتك لا يغادر الجهاز ولا يُحفظ ولا يُرفع، ولا تُحفظ أي نتيجة في حساب.</p>
   </div>
 
@@ -52,7 +52,7 @@
     <div class="status" id="status">اختر حرفًا، ثم نزّل النموذج مرة واحدة، ثم سجّل.</div>
     <audio id="playback" controls></audio>
     <div class="result" id="result"></div>
-    <div class="warn" id="disclaimer2" style="display:none;margin-top:12px">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقته المقاسة في اختباراتنا نحو 91% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
+    <div class="warn" id="disclaimer2" style="display:none;margin-top:12px">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقة تسميته نوع الاضطراب في اختباراتنا نحو 81% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
   </div>
 
   <p class="small">النموذج: zipformer_p-arabic-v2 من Quran-Lab، بترخيص عدم الربح NPL-1.1 للمنصات المجانية فقط. الحروف المتاحة الآن هي التي قويت في اختباراتنا فقط؛ بقية الحروف غير متاحة حتى تحقق أوسع.</p>
@@ -64,19 +64,19 @@
 (function () {
   'use strict';
   var STRONG = [
-    {"letter":"ا","word":"ابن","pron":"اِبْنْ","subLetter":"ع","correct":[44,3,27],"sub":[105,3,27]},
-    {"letter":"ت","word":"تمر","pron":"تَمْرْ","subLetter":"ك","correct":[51,26,11],"sub":[119,26,11]},
-    {"letter":"ج","word":"جمل","pron":"جَمَلْ","subLetter":"د","correct":[57,127,25],"sub":[68,127,25]},
-    {"letter":"ح","word":"حبل","pron":"حَبْلْ","subLetter":"ه","correct":[62,3,25],"sub":[135,3,25]},
-    {"letter":"خ","word":"خبز","pron":"خُبْزْ","subLetter":"ح","correct":[66,3,12],"sub":[63,3,12]},
-    {"letter":"د","word":"دفتر","pron":"دَفْتَرْ","subLetter":"ت","correct":[68,22,51,11],"sub":[51,22,51,11]},
-    {"letter":"ر","word":"رجل","pron":"رَجُلْ","subLetter":"ل","correct":[76,58,25],"sub":[123,58,25]},
-    {"letter":"ز","word":"زيت","pron":"زَيْتْ","subLetter":"س","correct":[80,30,4],"sub":[84,30,4]},
-    {"letter":"ك","word":"كلب","pron":"كَلْبْ","subLetter":"ت","correct":[119,25,3],"sub":[51,25,3]},
-    {"letter":"ل","word":"لبن","pron":"لَبَنْ","subLetter":"ي","correct":[123,46,27],"sub":[143,46,27]},
-    {"letter":"ن","word":"نسر","pron":"نَسْرْ","subLetter":"ل","correct":[131,13,11],"sub":[123,13,11]},
-    {"letter":"ه","word":"هلال","pron":"هِلَالْ","subLetter":"ء","correct":[137,123,45,25],"sub":[44,123,45,25]},
-    {"letter":"و","word":"ورد","pron":"وَرْدْ","subLetter":"ي","correct":[139,11,9],"sub":[143,11,9]}
+    {"letter": "ا", "word": "ابن", "pron": "اِبْنْ", "hypotheses": [{"type": "correct", "units": [44, 3, 27]}, {"type": "substitution", "subLetter": "ع", "units": [105, 3, 27]}, {"type": "substitution", "subLetter": "ه", "units": [137, 3, 27]}, {"type": "deletion", "units": [48, 27]}, {"type": "addition", "units": [44, 3, 131, 4]}, {"type": "metathesis", "units": [44, 27, 3]}]},
+    {"letter": "ت", "word": "تمر", "pron": "تَمْرْ", "hypotheses": [{"type": "correct", "units": [51, 26, 11]}, {"type": "substitution", "subLetter": "ك", "units": [119, 26, 11]}, {"type": "substitution", "subLetter": "د", "units": [68, 26, 11]}, {"type": "deletion", "units": [127, 11]}, {"type": "addition", "units": [51, 26, 76, 4]}, {"type": "metathesis", "units": [51, 11, 26]}]},
+    {"letter": "ج", "word": "جمل", "pron": "جَمَلْ", "hypotheses": [{"type": "correct", "units": [57, 127, 25]}, {"type": "substitution", "subLetter": "د", "units": [68, 127, 25]}, {"type": "substitution", "subLetter": "ز", "units": [80, 127, 25]}, {"type": "deletion", "units": [127, 25]}, {"type": "addition", "units": [57, 127, 123, 4]}, {"type": "metathesis", "units": [57, 123, 26]}]},
+    {"letter": "ح", "word": "حبل", "pron": "حَبْلْ", "hypotheses": [{"type": "correct", "units": [62, 3, 25]}, {"type": "substitution", "subLetter": "ه", "units": [135, 3, 25]}, {"type": "substitution", "subLetter": "ع", "units": [103, 3, 25]}, {"type": "deletion", "units": [46, 25]}, {"type": "addition", "units": [62, 3, 123, 4]}, {"type": "metathesis", "units": [62, 123, 3]}]},
+    {"letter": "خ", "word": "خبز", "pron": "خُبْزْ", "hypotheses": [{"type": "correct", "units": [66, 3, 12]}, {"type": "substitution", "subLetter": "ح", "units": [63, 3, 12]}, {"type": "substitution", "subLetter": "غ", "units": [107, 3, 12]}, {"type": "deletion", "units": [47, 12]}, {"type": "addition", "units": [66, 3, 80, 4]}, {"type": "metathesis", "units": [66, 12, 3]}]},
+    {"letter": "د", "word": "دفتر", "pron": "دَفْتَرْ", "hypotheses": [{"type": "correct", "units": [68, 22, 51, 11]}, {"type": "substitution", "subLetter": "ت", "units": [51, 22, 51, 11]}, {"type": "substitution", "subLetter": "ط", "units": [96, 22, 51, 11]}, {"type": "deletion", "units": [111, 51, 11]}, {"type": "addition", "units": [68, 22, 51, 76, 4]}, {"type": "metathesis", "units": [68, 4, 111, 11]}]},
+    {"letter": "ر", "word": "رجل", "pron": "رَجُلْ", "hypotheses": [{"type": "correct", "units": [76, 58, 25]}, {"type": "substitution", "subLetter": "ل", "units": [123, 58, 25]}, {"type": "substitution", "subLetter": "غ", "units": [106, 58, 25]}, {"type": "deletion", "units": [58, 25]}, {"type": "addition", "units": [76, 58, 123, 4]}, {"type": "metathesis", "units": [76, 25, 6]}]},
+    {"letter": "ز", "word": "زيت", "pron": "زَيْتْ", "hypotheses": [{"type": "correct", "units": [80, 30, 4]}, {"type": "substitution", "subLetter": "س", "units": [84, 30, 4]}, {"type": "substitution", "subLetter": "ذ", "units": [72, 30, 4]}, {"type": "deletion", "units": [143, 4]}, {"type": "addition", "units": [80, 30, 51, 4]}, {"type": "metathesis", "units": [80, 4, 30]}]},
+    {"letter": "ك", "word": "كلب", "pron": "كَلْبْ", "hypotheses": [{"type": "correct", "units": [119, 25, 3]}, {"type": "substitution", "subLetter": "ت", "units": [51, 25, 3]}, {"type": "substitution", "subLetter": "ق", "units": [114, 25, 3]}, {"type": "deletion", "units": [123, 3]}, {"type": "addition", "units": [119, 25, 46, 4]}, {"type": "metathesis", "units": [119, 46, 25]}]},
+    {"letter": "ل", "word": "لبن", "pron": "لَبَنْ", "hypotheses": [{"type": "correct", "units": [123, 46, 27]}, {"type": "substitution", "subLetter": "ي", "units": [143, 46, 27]}, {"type": "substitution", "subLetter": "ن", "units": [131, 46, 27]}, {"type": "deletion", "units": [46, 27]}, {"type": "addition", "units": [123, 46, 131, 4]}, {"type": "metathesis", "units": [123, 131, 3]}]},
+    {"letter": "ن", "word": "نسر", "pron": "نَسْرْ", "hypotheses": [{"type": "correct", "units": [131, 13, 11]}, {"type": "substitution", "subLetter": "ل", "units": [123, 13, 11]}, {"type": "substitution", "subLetter": "م", "units": [127, 13, 11]}, {"type": "deletion", "units": [84, 11]}, {"type": "addition", "units": [131, 13, 76, 4]}, {"type": "metathesis", "units": [131, 11, 13]}]},
+    {"letter": "ه", "word": "هلال", "pron": "هِلَالْ", "hypotheses": [{"type": "correct", "units": [137, 123, 45, 25]}, {"type": "substitution", "subLetter": "ء", "units": [44, 123, 45, 25]}, {"type": "substitution", "subLetter": "ح", "units": [64, 123, 45, 25]}, {"type": "deletion", "units": [123, 45, 25]}, {"type": "addition", "units": [137, 123, 45, 123, 4]}, {"type": "metathesis", "units": [125, 137, 45, 25]}]},
+    {"letter": "و", "word": "ورد", "pron": "وَرْدْ", "hypotheses": [{"type": "correct", "units": [139, 11, 9]}, {"type": "substitution", "subLetter": "ي", "units": [143, 11, 9]}, {"type": "substitution", "subLetter": "ف", "units": [111, 11, 9]}, {"type": "deletion", "units": [76, 9]}, {"type": "addition", "units": [139, 11, 68, 4]}, {"type": "metathesis", "units": [139, 9, 11]}]}
   ];
   var ALL = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'.split('');
   var MODEL_PARTS = 9, MODEL_BYTES = 72705392;
@@ -113,7 +113,7 @@
       selected = item;
       wordEl.textContent = item.word;
       pronEl.textContent = 'انطق: ' + item.pron;
-      noteEl.textContent = 'يقارن المساعد نطقك باحتمال إبدال «' + item.letter + '» بـ«' + item.subLetter + '» فقط.';
+      noteEl.textContent = 'يقارن المساعد نطقك باحتمالات: الصحيح، والإبدال، والحذف، والإضافة، والقلب، ويسمّي الأقرب بصيغة احتمالية.';
       recordBtn.disabled = !session;
     };
     lettersEl.appendChild(btn);
@@ -229,10 +229,14 @@
           var feats = ListeningEngine.fbank(padded);
           return ListeningEngine.logProbs(ort, session, feats);
         }).then(function (lp) {
-          var j = ListeningEngine.judge(lp, selected.correct, selected.sub);
+          var j = ListeningEngine.classify(lp, selected.hypotheses);
+          var NAMES = {'ء':'الهمزة','ا':'الألف','ب':'الباء','ت':'التاء','ج':'الجيم','ح':'الحاء','خ':'الخاء','د':'الدال','ر':'الراء','ز':'الزاي','س':'السين','ط':'الطاء','ع':'العين','غ':'الغين','ف':'الفاء','ق':'القاف','ك':'الكاف','ل':'اللام','م':'الميم','ن':'النون','ه':'الهاء','و':'الواو','ي':'الياء','ذ':'الذال'};
           var text, cls;
-          if (j.verdict === 'likely-correct') { text = 'يبدو صحيحًا ✓'; cls = 'result ok'; }
-          else if (j.verdict === 'likely-substitution') { text = 'يبدو إبدالًا: «' + selected.letter + '» قريبة من «' + selected.subLetter + '»'; cls = 'result sub'; }
+          if (j.type === 'correct') { text = 'يبدو صحيحًا ✓'; cls = 'result ok'; }
+          else if (j.type === 'substitution') { text = 'يبدو إبدالًا بـ' + (NAMES[j.subLetter] || ('«' + j.subLetter + '»')); cls = 'result sub'; }
+          else if (j.type === 'deletion') { text = 'يبدو حذفًا للحرف'; cls = 'result sub'; }
+          else if (j.type === 'addition') { text = 'يبدو إضافة حرف'; cls = 'result sub'; }
+          else if (j.type === 'metathesis') { text = 'يبدو قلبًا في أصوات الكلمة'; cls = 'result sub'; }
           else { text = 'غير واضح، أعد المحاولة أو اسمع بنفسك'; cls = 'result unclear'; }
           resultEl.textContent = text;
           resultEl.className = cls;

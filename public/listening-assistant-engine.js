@@ -8,9 +8,11 @@
 
   var BLANK = 250;
   var STATE_SHAPES = {"cached_key_0": {"dims": [256, 1, 128], "type": "float32"}, "cached_nonlin_attn_0": {"dims": [1, 1, 256, 144], "type": "float32"}, "cached_val1_0": {"dims": [256, 1, 48], "type": "float32"}, "cached_val2_0": {"dims": [256, 1, 48], "type": "float32"}, "cached_conv1_0": {"dims": [1, 192, 15], "type": "float32"}, "cached_conv2_0": {"dims": [1, 192, 15], "type": "float32"}, "cached_key_1": {"dims": [256, 1, 128], "type": "float32"}, "cached_nonlin_attn_1": {"dims": [1, 1, 256, 144], "type": "float32"}, "cached_val1_1": {"dims": [256, 1, 48], "type": "float32"}, "cached_val2_1": {"dims": [256, 1, 48], "type": "float32"}, "cached_conv1_1": {"dims": [1, 192, 15], "type": "float32"}, "cached_conv2_1": {"dims": [1, 192, 15], "type": "float32"}, "cached_key_2": {"dims": [128, 1, 128], "type": "float32"}, "cached_nonlin_attn_2": {"dims": [1, 1, 128, 192], "type": "float32"}, "cached_val1_2": {"dims": [128, 1, 48], "type": "float32"}, "cached_val2_2": {"dims": [128, 1, 48], "type": "float32"}, "cached_conv1_2": {"dims": [1, 256, 15], "type": "float32"}, "cached_conv2_2": {"dims": [1, 256, 15], "type": "float32"}, "cached_key_3": {"dims": [128, 1, 128], "type": "float32"}, "cached_nonlin_attn_3": {"dims": [1, 1, 128, 192], "type": "float32"}, "cached_val1_3": {"dims": [128, 1, 48], "type": "float32"}, "cached_val2_3": {"dims": [128, 1, 48], "type": "float32"}, "cached_conv1_3": {"dims": [1, 256, 15], "type": "float32"}, "cached_conv2_3": {"dims": [1, 256, 15], "type": "float32"}, "cached_key_4": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_4": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_4": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_4": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_4": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_4": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_5": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_5": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_5": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_5": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_5": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_5": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_6": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_6": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_6": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_6": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_6": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_6": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_7": {"dims": [32, 1, 256], "type": "float32"}, "cached_nonlin_attn_7": {"dims": [1, 1, 32, 384], "type": "float32"}, "cached_val1_7": {"dims": [32, 1, 96], "type": "float32"}, "cached_val2_7": {"dims": [32, 1, 96], "type": "float32"}, "cached_conv1_7": {"dims": [1, 512, 7], "type": "float32"}, "cached_conv2_7": {"dims": [1, 512, 7], "type": "float32"}, "cached_key_8": {"dims": [32, 1, 256], "type": "float32"}, "cached_nonlin_attn_8": {"dims": [1, 1, 32, 384], "type": "float32"}, "cached_val1_8": {"dims": [32, 1, 96], "type": "float32"}, "cached_val2_8": {"dims": [32, 1, 96], "type": "float32"}, "cached_conv1_8": {"dims": [1, 512, 7], "type": "float32"}, "cached_conv2_8": {"dims": [1, 512, 7], "type": "float32"}, "cached_key_9": {"dims": [32, 1, 256], "type": "float32"}, "cached_nonlin_attn_9": {"dims": [1, 1, 32, 384], "type": "float32"}, "cached_val1_9": {"dims": [32, 1, 96], "type": "float32"}, "cached_val2_9": {"dims": [32, 1, 96], "type": "float32"}, "cached_conv1_9": {"dims": [1, 512, 7], "type": "float32"}, "cached_conv2_9": {"dims": [1, 512, 7], "type": "float32"}, "cached_key_10": {"dims": [32, 1, 256], "type": "float32"}, "cached_nonlin_attn_10": {"dims": [1, 1, 32, 384], "type": "float32"}, "cached_val1_10": {"dims": [32, 1, 96], "type": "float32"}, "cached_val2_10": {"dims": [32, 1, 96], "type": "float32"}, "cached_conv1_10": {"dims": [1, 512, 7], "type": "float32"}, "cached_conv2_10": {"dims": [1, 512, 7], "type": "float32"}, "cached_key_11": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_11": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_11": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_11": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_11": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_11": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_12": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_12": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_12": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_12": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_12": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_12": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_13": {"dims": [64, 1, 128], "type": "float32"}, "cached_nonlin_attn_13": {"dims": [1, 1, 64, 288], "type": "float32"}, "cached_val1_13": {"dims": [64, 1, 48], "type": "float32"}, "cached_val2_13": {"dims": [64, 1, 48], "type": "float32"}, "cached_conv1_13": {"dims": [1, 384, 7], "type": "float32"}, "cached_conv2_13": {"dims": [1, 384, 7], "type": "float32"}, "cached_key_14": {"dims": [128, 1, 128], "type": "float32"}, "cached_nonlin_attn_14": {"dims": [1, 1, 128, 192], "type": "float32"}, "cached_val1_14": {"dims": [128, 1, 48], "type": "float32"}, "cached_val2_14": {"dims": [128, 1, 48], "type": "float32"}, "cached_conv1_14": {"dims": [1, 256, 15], "type": "float32"}, "cached_conv2_14": {"dims": [1, 256, 15], "type": "float32"}, "cached_key_15": {"dims": [128, 1, 128], "type": "float32"}, "cached_nonlin_attn_15": {"dims": [1, 1, 128, 192], "type": "float32"}, "cached_val1_15": {"dims": [128, 1, 48], "type": "float32"}, "cached_val2_15": {"dims": [128, 1, 48], "type": "float32"}, "cached_conv1_15": {"dims": [1, 256, 15], "type": "float32"}, "cached_conv2_15": {"dims": [1, 256, 15], "type": "float32"}, "embed_states": {"dims": [1, 128, 3, 19], "type": "float32"}, "processed_lens": {"dims": [1], "type": "int64"}};
-  // Abstention margin from ensemble.md: zipformer |GOP| < 2 -> «غير واضح»
-  // (91.1% on decided, 33% abstention, optimistic threshold).
-  var ABSTAIN_MARGIN = 2.0;
+  // Disorder-type classification (disorder-types-test-2026-12-30):
+  // length-normalized GOP over competing hypotheses, abstain when the
+  // top-two margin < 0.5 per unit (81% type accuracy on decided,
+  // 31% abstention on synthetic adult examples; optimistic).
+  var TYPE_ABSTAIN_MARGIN = 0.5;
 
   // ---------- FFT (iterative radix-2) ----------
   function fft(re, im) {
@@ -206,22 +208,31 @@
     return mm + Math.log(ss);
   }
 
-  // GOP as defined in our tests: positive = evidence of substitution.
-  function judge(lp, correctIds, subIds) {
-    var gop = ctcLogProb(lp, subIds) - ctcLogProb(lp, correctIds);
-    var verdict = 'unclear';
-    if (gop <= -ABSTAIN_MARGIN) verdict = 'likely-correct';
-    else if (gop >= ABSTAIN_MARGIN) verdict = 'likely-substitution';
-    return { gop: gop, verdict: verdict };
+  // Competing-hypothesis disorder-type classification.
+  // hypotheses: [{type, subLetter?, units}] with type in
+  // correct|substitution|deletion|addition|metathesis.
+  // Score = CTC log-prob per phoneme unit (length-normalized GOP).
+  // Distortion is never asserted: when no hypothesis wins confidently
+  // the result is 'unclear' (possible distortion or unclear recording).
+  function classify(lp, hypotheses) {
+    var scored = hypotheses.map(function (h) {
+      return { type: h.type, subLetter: h.subLetter || null,
+               score: ctcLogProb(lp, h.units) / h.units.length };
+    }).sort(function (a, b) { return b.score - a.score; });
+    var margin = scored[0].score - scored[1].score;
+    if (margin < TYPE_ABSTAIN_MARGIN) {
+      return { type: 'unclear', subLetter: null, margin: margin, scored: scored };
+    }
+    return { type: scored[0].type, subLetter: scored[0].subLetter, margin: margin, scored: scored };
   }
 
   global.ListeningEngine = {
     BLANK: BLANK,
-    ABSTAIN_MARGIN: ABSTAIN_MARGIN,
+    TYPE_ABSTAIN_MARGIN: TYPE_ABSTAIN_MARGIN,
     fbank: fbank,
     createSession: createSession,
     logProbs: logProbs,
     ctcLogProb: ctcLogProb,
-    judge: judge
+    classify: classify
   };
 })(typeof window !== 'undefined' ? window : globalThis);
