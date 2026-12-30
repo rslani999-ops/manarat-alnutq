@@ -667,7 +667,7 @@ function isSchoolManagerOnly() {
 }
 // تفاصيل الاطلاع التي تفتحها لوحة المدرسة لمعلميها وطلابها؛
 // لا تُفتح برابط مباشر دون المرور بلوحة المدرسة.
-const SCHOOL_OVERSIGHT_VIEWS = ['sessions-log', 'teacher-achievement', 'speech-sessions', 'single-session', 'achievement'];
+const SCHOOL_OVERSIGHT_VIEWS = ['sessions-log', 'teacher-achievement', 'speech-sessions', 'single-session', 'achievement', 'student-achievement-list', 'iep-session', 'iep-single-student', 'parent-guide'];
 function guardSchoolManagerView() {
   if (!isSchoolManagerOnly()) return false;
   if (state.view === 'school-dashboard' || state.view === 'student-profile') return false;
@@ -4460,8 +4460,10 @@ async function renderIEPSession(app) {
 
   renderTopbar(app, '📋 الخطط الفردية (IEP)', isViewingOther ? 'عرض خطط طلاب المعلم' : 'اختر طالباً لعرض خطته', () => {
     state.view = backTarget;
-    state.targetTeacherId = null;
-    state.targetTeacherName = null;
+    if (!isSchoolManagerOnly()) {
+      state.targetTeacherId = null;
+      state.targetTeacherName = null;
+    }
     render();
   });
 
@@ -4488,7 +4490,7 @@ async function renderIEPSession(app) {
       studentsToShow = state.myStudents;
     }
   } catch(e) {
-    listContainer.innerHTML = `<p class="muted" style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p>`;
+    console.error('تعذر جلب طلاب الخطط:', e); listContainer.innerHTML = '<p class="muted">⚠️ تعذر تحميل الخطط الفردية. تحقق من الاتصال وحاول مرة أخرى.</p>';
     return;
   }
 
@@ -4563,9 +4565,9 @@ async function renderIEPSingleStudent(app) {
         <div style="font-size:60px; margin-bottom:15px;">⚠️</div>
         <h3 style="color:var(--coral);">لا توجد خطة فردية لهذا الطالب</h3>
         <p class="muted">يجب إجراء التشخيص أولاً لإنشاء الخطة الفردية</p>
-        <button class="btn btn-primary" id="goToDiagBtn" style="border-radius:50px; padding:10px 30px; margin-top:10px;">
+        ${isSchoolManagerOnly() ? '<p class="muted">أنت تطلع على الخطة للمتابعة فقط، والتشخيص لمعلم الطالب.</p>' : `<button class="btn btn-primary" id="goToDiagBtn" style="border-radius:50px; padding:10px 30px; margin-top:10px;">
           🔍 اذهب للتشخيص
-        </button>
+        </button>`}
       `;
       app.appendChild(emptyCard);
 
@@ -4842,7 +4844,7 @@ function renderGames(app) {
 /* ─── [SEC-50] توجيهات أولياء الأمور — Parent Guide ─── */
 function renderParentGuide(app) {
   renderTopbar(app, '👨‍👩‍👧 توجيهات أولياء الأمور', 'دليل شامل لتدريب النطق في المنزل', () => {
-    state.view = 'home';
+    state.view = isSchoolManagerOnly() ? 'teacher-achievement' : 'home';
     render();
   });
 
@@ -5295,22 +5297,39 @@ function printWeeklyPlan() {
 /* ─── [END SEC-51] ─── */
 /* ─── [SEC-52] قائمة ملفات إنجاز الطلاب — Achievement List ─── */
 async function renderStudentAchievementList(app) {
+  const oversight = isSchoolManagerOnly();
   renderTopbar(app, '🏆 ملفات إنجاز الطلاب', 'اختر طالباً لعرض ملف إنجازه', () => {
-    state.view = 'teacher-dashboard';
+    state.view = oversight ? (state.targetTeacherId ? 'teacher-achievement' : 'school-dashboard') : 'teacher-dashboard';
     render();
   });
   const card = document.createElement('div');
   card.className = 'card';
   card.innerHTML = '<h3>👥 الطلاب</h3>';
   app.appendChild(card);
-  if (!state.myStudents.length) {
+  let studentsToShow = state.myStudents;
+  if (oversight) {
+    // مدير المدرسة: طلاب المعلم المستهدف فقط، باستعلام مقيد بمعلمهم
+    // حتى تثبت القواعد الإذن، وللاطلاع فقط دون أي تعديل.
+    studentsToShow = [];
+    try {
+      const snap = await getDocs(query(collection(db, "users"),
+        where("teacherId", "==", state.targetTeacherId || 'none'),
+        where("role", "==", "student")));
+      snap.forEach(d => studentsToShow.push({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.error('تعذر جلب طلاب المعلم:', e);
+      card.innerHTML += '<p class="muted">⚠️ تعذر تحميل ملفات إنجاز الطلاب. تحقق من الاتصال وحاول مرة أخرى.</p>';
+      return;
+    }
+  }
+  if (!studentsToShow.length) {
     card.innerHTML += '<p class="muted">لا يوجد طلاب مضافون.</p>';
     return;
   }
   const list = document.createElement('div');
   list.className = 'iep-student-list';
   card.appendChild(list);
-  state.myStudents.forEach(st => {
+  studentsToShow.forEach(st => {
     const item = document.createElement('div');
     item.className = 'iep-student-item';
     item.innerHTML = `
@@ -5320,6 +5339,7 @@ async function renderStudentAchievementList(app) {
     `;
     item.onclick = () => {
       state.currentStudent = st;
+      if (oversight) state.schoolOversight = true;
       state.view = 'achievement';
       render();
     };
@@ -5364,6 +5384,11 @@ async function renderTeacherAchievement(app) {
   
   const targetTeacherId = state.targetTeacherId || state.user.uid;
   const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  if (isSchoolManagerOnly() && !isViewingOther) {
+    showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+    state.view = 'school-dashboard';
+    return render();
+  }
   
   const backTarget = (state.role === 'admin' || state.user.email === 'manarat.alnutq@gmail.com') 
     ? 'admin-dashboard' 
@@ -5545,12 +5570,26 @@ async function renderTeacherAchievement(app) {
       
       <div id="filesList_${standard.id}" style="margin-top:10px;">
         ${(existingFiles[standard.id] || []).map(file => {
-          const fileUrl = file.url || file.fileUrl || '';
+          const rawUrl = file.url || file.fileUrl || '';
+          const fileUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.replace(/"/g, '%22') : '';
+          const fileName = String(file.name || 'شاهد مرفق').replace(/</g, '&lt;');
+          const fType = String(file.type || '');
+          const isImage = fType.startsWith('image/') || /\.(jpeg|jpg|gif|png|webp)(\?|$)/i.test(fileUrl);
+          const isVideo = fType.startsWith('video/') || /\.(mp4|webm|mov)(\?|$)/i.test(fileUrl);
+          const isAudio = fType.startsWith('audio/') || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(fileUrl);
+          const preview = !fileUrl ? '<span style="font-size:12px;color:#94A3B8;">رابط الشاهد غير متاح</span>'
+            : isImage ? `<a href="${fileUrl}" target="_blank" rel="noopener noreferrer"><img src="${fileUrl}" alt="${fileName}" loading="lazy" style="max-width:220px;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid #CBD5E1;display:block;" /></a>`
+            : isVideo ? `<video src="${fileUrl}" controls preload="metadata" style="max-width:320px;width:100%;border-radius:8px;display:block;"></video>`
+            : isAudio ? `<audio src="${fileUrl}" controls preload="metadata" style="max-width:320px;width:100%;display:block;"></audio>`
+            : '';
           return `
-            <div style="display:flex; gap:8px; align-items:center; margin-bottom:6px; background:#F8FAFC; padding:6px 12px; border-radius:8px;">
-              <span style="font-size:13px;">📄 ${file.name || 'ملف Google Drive'}</span>
-              <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#2563EB;font-weight:bold;margin-right:auto;">معاينة 🔗</a>
-              ${!isViewingOther && state.role !== 'admin' ? `<button class="btn btn-danger btn-sm delete-link-btn" data-id="${file.id}" style="padding:2px 8px; font-size:11px; border:none; border-radius:4px; cursor:pointer;">حذف</button>` : ''}
+            <div style="margin-bottom:8px; background:#F8FAFC; padding:8px 12px; border-radius:8px;">
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span style="font-size:13px;">📄 ${fileName}</span>
+                ${fileUrl ? `<a href="${fileUrl}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#2563EB;font-weight:bold;margin-right:auto;">فتح الشاهد 🔗</a>` : ''}
+                ${!isViewingOther && state.role !== 'admin' ? `<button class="btn btn-danger btn-sm delete-link-btn" data-id="${file.id}" style="padding:2px 8px; font-size:11px; border:none; border-radius:4px; cursor:pointer;">حذف</button>` : ''}
+              </div>
+              ${preview ? `<div style="margin-top:8px;">${preview}</div>` : ''}
             </div>
           `;
         }).join('')}
@@ -5602,10 +5641,16 @@ async function renderTeacherAchievement(app) {
     }
   });  app.querySelectorAll('.view-evidence-btn').forEach(btn => {
     btn.onclick = () => {
-      const targetView = btn.dataset.view;
+      let targetView = btn.dataset.view;
       const teacherId = btn.dataset.teacherId;
       if (targetView) {
         if (teacherId) state.targetTeacherId = teacherId;
+        if (isSchoolManagerOnly()) {
+          // شواهد النشاط التفاعلي تُعرض للمدير بسجل جلسات المعلم الموثق،
+          // وبقية الشواهد تفتح صفحات اطلاع فقط من داخل لوحة المدرسة.
+          if (['weekly-plan', 'letter-training', 'games'].includes(targetView)) targetView = 'sessions-log';
+          state.schoolOversight = true;
+        }
         state.view = targetView;
         render();
       }
@@ -5813,6 +5858,11 @@ async function generateEvidenceReport(teacherName) {
 
 /* ─── [SEC-57] ملف الإنجاز الرقمي للطالب — Student Achievement (v3: دعم الإدارة) ─── */
 async function renderAchievement(app) {
+  if (isSchoolManagerOnly() && state.currentStudent && state.currentStudent.teacherId === state.user.uid) {
+    showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+    state.view = 'school-dashboard';
+    return render();
+  }
   if (!state.currentStudent) {
     showToast('⚠️ اختر طالباً أولاً أو تأكد من صحة الرابط');
     state.view = state.role === 'admin' ? 'admin-dashboard' : (isSchoolManagerOnly() ? 'school-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'home'));
