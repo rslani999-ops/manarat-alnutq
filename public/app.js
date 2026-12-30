@@ -637,6 +637,7 @@ let state = {
   role: null,
   isGuest: false,          // إضافة حالة الزائر
   targetTeacherId: null,   // إضافة معرف المعلم المطلوب للمدير
+  schoolOversight: false,  // دخول تفاصيل الاطلاع من لوحة المدرسة نفسها
   myStudents: [],
   freeStudents: [],
   schoolName: null,
@@ -654,6 +655,28 @@ let state = {
 };
 
 let iepPrintArea = null;
+
+// مدير المدرسة حسابه معلم في الخلفية، لكن واجهته لوحة المدرسة وملفه فقط.
+// مدير المنصة مستثنى تمامًا ولو كان عنده managedSchool.
+function isSuperAdminUser() {
+  return !!(state.user && state.user.email === 'manarat.alnutq@gmail.com');
+}
+function isSchoolManagerOnly() {
+  return !!(state.user && !isSuperAdminUser() && state.role === 'teacher'
+    && typeof state.managedSchool === 'string' && state.managedSchool.trim() !== '');
+}
+// تفاصيل الاطلاع التي تفتحها لوحة المدرسة لمعلميها وطلابها؛
+// لا تُفتح برابط مباشر دون المرور بلوحة المدرسة.
+const SCHOOL_OVERSIGHT_VIEWS = ['sessions-log', 'teacher-achievement', 'speech-sessions', 'single-session', 'achievement'];
+function guardSchoolManagerView() {
+  if (!isSchoolManagerOnly()) return false;
+  if (state.view === 'school-dashboard' || state.view === 'student-profile') return false;
+  if (state.schoolOversight && SCHOOL_OVERSIGHT_VIEWS.includes(state.view)) return false;
+  state.view = 'school-dashboard';
+  state.schoolOversight = false;
+  showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+  return true;
+}
 let toastTimer = null;
 let diagnosticAudio = { letters: {}, words: {} };
 /* ─── [END SEC-17] ─── */
@@ -839,8 +862,9 @@ function renderTopbar(appContainer, title, sub, onBack) {
   const bar = document.createElement('div');
   bar.className = 'topbar';
   
-  const isSuperAdmin = state.user && state.user.email === 'manarat.alnutq@gmail.com';
+  const isSuperAdmin = isSuperAdminUser();
   const isSchoolAdmin = state.managedSchool && state.managedSchool.trim() !== '';
+  const managerOnly = isSchoolManagerOnly();
   const isTeacher = state.role === 'teacher';
   const isStudent = state.role === 'student';
 
@@ -863,7 +887,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
   `;
   
   bar.querySelector('#brandHome').onclick = () => { 
-    state.view = isSuperAdmin ? 'admin-dashboard' : (isTeacher || isSchoolAdmin) ? 'teacher-dashboard' : 'home'; 
+    state.view = isSuperAdmin ? 'admin-dashboard' : managerOnly ? 'school-dashboard' : isTeacher ? 'teacher-dashboard' : 'home'; 
     render(); 
   };
   
@@ -877,8 +901,8 @@ function renderTopbar(appContainer, title, sub, onBack) {
   }
   
   if (state.user) {
-    // زر لوحة المعلم (يظهر للمعلمين ومدراء المدارس، ويُخفى عن المدير العام)
-    if (!isSuperAdmin && (isTeacher || isSchoolAdmin)) {
+    // زر لوحة المعلم (للمعلم العادي فقط؛ مدير المدرسة يرى لوحة المدرسة وملفه)
+    if (!isSuperAdmin && isTeacher && !managerOnly) {
       const btnDash = document.createElement('button');
       btnDash.className = 'btn-nav';
       btnDash.textContent = 'لوحة المعلم';
@@ -919,7 +943,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
       try {
         if (iepPrintArea) { iepPrintArea.remove(); iepPrintArea = null; }
         await signOut(auth);
-        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null;
+        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null; state.schoolOversight = false;
         state.currentStudent = null; state.myStudents = []; state.freeStudents = [];
         state.view = 'home';
         showToast('تم تسجيل الخروج بنجاح');
@@ -1054,6 +1078,7 @@ function render() {
 function _actualRender() {
   const app = document.getElementById('app');
   if (!app) return;
+  guardSchoolManagerView();
   app.innerHTML = '';
 
   try {
@@ -1570,6 +1595,12 @@ async function fetchUserData(uid) {
         await fetchTeacherStudents();
       } 
       // توجيه المعلم / مدير المدرسة
+      else if (state.role === 'teacher' && isSchoolManagerOnly()) {
+        // مدير المدرسة يفتح على لوحة المدرسة مباشرة، وحسابه يبقى معلمًا
+        // في الخلفية فإلغاء تكليفه يعيد لوحة المعلم دون فقدان شيء.
+        state.schoolOversight = false;
+        state.view = 'school-dashboard';
+      }
       else if (state.role === 'teacher') {
         state.view = 'teacher-dashboard';
         await fetchTeacherStudents();
@@ -2180,8 +2211,9 @@ function renderStudentProfile(app) {
   }
 
   const isTeacher = state.role === 'teacher' || state.role === 'admin';
-  renderTopbar(app, '👤 الملف الشخصي', isTeacher ? 'بيانات المعلم' : 'بيانات الطالب وولي الأمر', () => {
-    state.view = isTeacher ? 'teacher-dashboard' : 'student-menu';
+  const managerOnly = isSchoolManagerOnly();
+  renderTopbar(app, '👤 الملف الشخصي', managerOnly ? 'بيانات مدير المدرسة' : isTeacher ? 'بيانات المعلم' : 'بيانات الطالب وولي الأمر', () => {
+    state.view = managerOnly ? 'school-dashboard' : isTeacher ? 'teacher-dashboard' : 'student-menu';
     render();
   });
 
@@ -5776,7 +5808,7 @@ async function generateEvidenceReport(teacherName) {
 async function renderAchievement(app) {
   if (!state.currentStudent) {
     showToast('⚠️ اختر طالباً أولاً أو تأكد من صحة الرابط');
-    state.view = (state.role === 'admin' || state.managedSchool) ? 'admin-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'home');
+    state.view = state.role === 'admin' ? 'admin-dashboard' : (isSchoolManagerOnly() ? 'school-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'home'));
     return render();
   }
 
@@ -6390,8 +6422,8 @@ async function renderSchoolDashboard(app) {
             <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
-            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>
+            ${t.id === state.user.uid ? '' : `<button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
+            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
             <span class="badge" style="background:${t.id === state.user.uid ? '#10B981' : '#DBEAFE'}; color:${t.id === state.user.uid ? 'white' : '#1E40AF'}; display:flex; align-items:center;">
               ${t.id === state.user.uid ? '👑 مدير المدرسة' : '👨‍🏫 معلم'}
             </span>
@@ -6420,8 +6452,8 @@ async function renderSchoolDashboard(app) {
             ${s.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${s.schoolName}${s.schoolCity ? ' — ' + s.schoolCity : ''}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
-            <button class="btn btn-sm btn-success view-schol-stu-achv" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>
+            ${s.teacherId === state.user.uid ? '' : `<button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
+            <button class="btn btn-sm btn-success view-schol-stu-achv" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
           </div>
         </div>
       `}).join('')}
@@ -6434,6 +6466,7 @@ async function renderSchoolDashboard(app) {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
       state.targetTeacherName = btn.dataset.name;
+      state.schoolOversight = true;
       state.view = 'sessions-log';
       render();
     };
@@ -6443,6 +6476,7 @@ async function renderSchoolDashboard(app) {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
       state.targetTeacherName = btn.dataset.name;
+      state.schoolOversight = true;
       state.view = 'teacher-achievement';
       render();
     };
@@ -6452,6 +6486,7 @@ async function renderSchoolDashboard(app) {
   stuCard.querySelectorAll('.view-schol-stu-sess').forEach(btn => { 
     btn.onclick = () => { 
       state.currentStudent = schoolStudents.find(u => u.id === btn.dataset.id); 
+      state.schoolOversight = true;
       state.view = 'speech-sessions'; 
       render(); 
     }; 
@@ -6460,6 +6495,7 @@ async function renderSchoolDashboard(app) {
   stuCard.querySelectorAll('.view-schol-stu-achv').forEach(btn => { 
     btn.onclick = () => { 
       state.currentStudent = schoolStudents.find(u => u.id === btn.dataset.id); 
+      state.schoolOversight = true;
       state.view = 'achievement'; 
       render(); 
     }; 
