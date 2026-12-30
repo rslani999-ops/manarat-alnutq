@@ -2399,11 +2399,14 @@ async function loadProfileData(container) {
           saveProfileBtn.textContent = '💾 حفظ التعديلات';
           
           // إذا تم تغيير الإيميل، لا نعيد رسم الصفحة (لأن الإيميل لم يتغير في Firebase Auth بعد)
+          // نعيد الرسم عبر render() حتى تُمسح الصفحة ويُجلب عنصر #app؛ فالمتغير app
+          // العام هنا هو تطبيق Firebase لا عنصر الصفحة، وتمريره كان يكسر الحفظ ظاهريًا.
           if (newEmail === state.user.email) {
-            renderStudentProfile(app);
+            render();
           }
         } catch (e) {
-          showToast('❌ فشل الحفظ: ' + e.message);
+          console.error('فشل حفظ الملف الشخصي:', e);
+          showToast('❌ تعذر حفظ البيانات. تحقق من الاتصال وحاول مرة أخرى.');
           saveProfileBtn.disabled = false;
           saveProfileBtn.textContent = '💾 حفظ التعديلات';
         }
@@ -2427,7 +2430,8 @@ async function loadProfileData(container) {
           saveParentProfileBtn.disabled = false;
           saveParentProfileBtn.textContent = '💾 حفظ بيانات ولي الأمر';
         } catch (e) {
-          showToast('❌ فشل الحفظ: ' + e.message);
+          console.error('فشل حفظ بيانات ولي الأمر:', e);
+          showToast('❌ تعذر حفظ البيانات. تحقق من الاتصال وحاول مرة أخرى.');
           saveParentProfileBtn.disabled = false;
           saveParentProfileBtn.textContent = '💾 حفظ بيانات ولي الأمر';
         }
