@@ -1334,6 +1334,7 @@ function renderRegister(app) {
         email: email,
         role: role,
         schoolName: schoolName,
+        schoolNameNormalized: normalizeSchoolName(schoolName),
         schoolCity: schoolCity,
         teacherId: null,
         diagnostic: {},
@@ -1547,6 +1548,19 @@ async function fetchUserData(uid) {
       state.managedSchool = uData.managedSchool || null; // ✅ حفظ مدرسة المدير
       state.schoolName = uData.schoolName || null;
       state.schoolCity = uData.schoolCity || null;
+      // ترحيل صامت: حسابات قديمة بلا صيغة موحدة لاسم المدرسة
+      // تُملأ عند أول دخول، حتى تطابقها قواعد مدير المدرسة
+      // ولوحته ولو اختلفت كتابة التاء المربوطة والهمزات.
+      const normPatch = {};
+      if (uData.schoolName && uData.schoolNameNormalized !== normalizeSchoolName(uData.schoolName)) {
+        normPatch.schoolNameNormalized = normalizeSchoolName(uData.schoolName);
+      }
+      if (uData.managedSchool && uData.managedSchoolNormalized !== normalizeSchoolName(uData.managedSchool)) {
+        normPatch.managedSchoolNormalized = normalizeSchoolName(uData.managedSchool);
+      }
+      if (Object.keys(normPatch).length) {
+        try { await updateDoc(doc(db, "users", uid), normPatch); } catch (e) { console.error('تعذر ملء الصيغة الموحدة للمدرسة:', e); }
+      }
       if (uData.comprehensive) state.comprehensive = uData.comprehensive;
       
       // توجيه المدير العام
@@ -2370,6 +2384,7 @@ async function loadProfileData(container) {
           };
           if (isTeacher) {
             updatePayload.schoolName = cleanSchoolName(container.querySelector('#profileSchoolName').value);
+            updatePayload.schoolNameNormalized = normalizeSchoolName(updatePayload.schoolName);
             updatePayload.schoolCity = cleanCityName(container.querySelector('#profileSchoolCity').value);
             state.schoolName = updatePayload.schoolName || null;
             state.schoolCity = updatePayload.schoolCity || null;
@@ -6110,7 +6125,7 @@ async function renderAdminDashboard(app) {
           try {
             const schoolTeachers = schoolsMap[schoolName];
             for (const t of schoolTeachers) {
-              await updateDoc(doc(db, "users", t.id), { schoolName: '', managedSchool: null });
+              await updateDoc(doc(db, "users", t.id), { schoolName: '', schoolNameNormalized: '', managedSchool: null, managedSchoolNormalized: null });
             }
             showToast('✅ تم حذف المدرسة وإلغاء ربط المعلمين');
             render();
@@ -6211,7 +6226,7 @@ async function renderAdminDashboard(app) {
       if (!school || school.trim() === '') return;
       btn.disabled = true; btn.textContent = '⏳';
       try {
-        await updateDoc(doc(db, "users", btn.dataset.id), { managedSchool: school.trim(), schoolName: school.trim() });
+        await updateDoc(doc(db, "users", btn.dataset.id), { managedSchool: school.trim(), managedSchoolNormalized: normalizeSchoolName(school), schoolName: school.trim(), schoolNameNormalized: normalizeSchoolName(school) });
         showToast(`✅ تم تعيينه مديراً لـ: ${school.trim()}`);
         render();
       } catch (e) { showToast('❌ ' + e.message); btn.disabled = false; btn.textContent = '👑 تعيين كمدير مدرسة'; }
@@ -6223,7 +6238,7 @@ async function renderAdminDashboard(app) {
       if (!confirm('هل أنت متأكد من إلغاء صلاحية إدارة المدرسة لهذا المعلم؟')) return;
       btn.disabled = true; btn.textContent = '⏳';
       try {
-        await updateDoc(doc(db, "users", btn.dataset.id), { managedSchool: null });
+        await updateDoc(doc(db, "users", btn.dataset.id), { managedSchool: null, managedSchoolNormalized: null });
         showToast('✅ تم إلغاء صلاحية الإدارة');
         render();
       } catch (e) { showToast('❌ ' + e.message); btn.disabled = false; btn.textContent = 'إلغاء الإدارة'; }
@@ -6294,19 +6309,23 @@ async function renderSchoolDashboard(app) {
   renderTopbar(app, `🏫 إدارة ${state.managedSchool}`, 'لوحة مدير المدرسة', null);
 
   // جلب مقيد بمدرسة المدير فقط، توافقًا مع قواعد Firestore المنشورة:
-  // لا جلب لكل المستخدمين؛ معلمو المدرسة باستعلام schoolName المطابق نصيًا،
-  // ثم طلابهم بمعلمهم، وطلاب المدرسة المسجلون باسمها.
-  // اختلاف كتابة اسم المدرسة (همزة/تاء مربوطة) يعني عدم الظهور هنا
-  // حتى تُوحَّد الكتابة، لأن القواعد تطابق النص تمامًا.
+  // لا جلب لكل المستخدمين؛ معلمو المدرسة باستعلام الصيغة الموحدة
+  // schoolNameNormalized، فاختلاف كتابة اسم المدرسة (همزة/تاء مربوطة)
+  // لا يُخفي المعلم، ثم طلابهم بمعلمهم وطلاب المدرسة المسجلون باسمها.
   let schoolTeachers = [];
   let schoolStudents = [];
   try {
     const byId = new Map();
     const addUser = d => { if (!byId.has(d.id)) byId.set(d.id, { id: d.id, ...d.data() }); };
 
+    const managedNorm = normalizeSchoolName(state.managedSchool);
     const teachersSnap = await getDocs(query(collection(db, "users"),
-      where("role", "==", "teacher"), where("schoolName", "==", state.managedSchool)));
+      where("role", "==", "teacher"), where("schoolNameNormalized", "==", managedNorm)));
     teachersSnap.forEach(addUser);
+    // حسابات قديمة لم تُملأ صيغتها الموحدة بعد: استعلام الاسم التام احتياطًا
+    const teachersExactSnap = await getDocs(query(collection(db, "users"),
+      where("role", "==", "teacher"), where("schoolName", "==", state.managedSchool)));
+    teachersExactSnap.forEach(addUser);
 
     // حساب المدير نفسه دائمًا ظاهر ولو اختلف اسم مدرسته في ملفه
     const selfDoc = await getDoc(doc(db, "users", state.user.uid));
@@ -6324,8 +6343,11 @@ async function renderSchoolDashboard(app) {
     const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
 
     const bySchoolSnap = await getDocs(query(collection(db, "users"),
-      where("role", "==", "student"), where("schoolName", "==", state.managedSchool)));
+      where("role", "==", "student"), where("schoolNameNormalized", "==", managedNorm)));
     bySchoolSnap.forEach(addStudent);
+    const bySchoolExactSnap = await getDocs(query(collection(db, "users"),
+      where("role", "==", "student"), where("schoolName", "==", state.managedSchool)));
+    bySchoolExactSnap.forEach(addStudent);
 
     for (const t of schoolTeachers) {
       const stuSnap = await getDocs(query(collection(db, "users"),
