@@ -6323,13 +6323,21 @@ async function renderSchoolDashboard(app) {
     const addUser = d => { if (!byId.has(d.id)) byId.set(d.id, { id: d.id, ...d.data() }); };
 
     const managedNorm = normalizeSchoolName(state.managedSchool);
-    const teachersSnap = await getDocs(query(collection(db, "users"),
-      where("role", "==", "teacher"), where("schoolNameNormalized", "==", managedNorm)));
-    teachersSnap.forEach(addUser);
-    // حسابات قديمة لم تُملأ صيغتها الموحدة بعد: استعلام الاسم التام احتياطًا
-    const teachersExactSnap = await getDocs(query(collection(db, "users"),
+    // كل استعلام معزول: القواعد الحيّة المنشورة لا تعرف
+    // schoolNameNormalized بعد، فاستعلام الصيغة الموحدة قد يُرفض
+    // كله؛ لا يجوز أن يُسقط رفضه استعلام الاسم التام المطابق.
+    const safeDocs = async q => {
+      try { return await getDocs(q); }
+      catch (e) { console.warn('school dashboard query skipped:', e && e.message); return null; }
+    };
+    // الاسم التام أولًا: يطابق القواعد المنشورة والمعلمين القدامى
+    // بلا مدينة أو صيغة موحدة، ما دام الاسم مطابقًا.
+    const teachersExactSnap = await safeDocs(query(collection(db, "users"),
       where("role", "==", "teacher"), where("schoolName", "==", state.managedSchool)));
-    teachersExactSnap.forEach(addUser);
+    if (teachersExactSnap) teachersExactSnap.forEach(addUser);
+    const teachersSnap = await safeDocs(query(collection(db, "users"),
+      where("role", "==", "teacher"), where("schoolNameNormalized", "==", managedNorm)));
+    if (teachersSnap) teachersSnap.forEach(addUser);
 
     // حساب المدير نفسه دائمًا ظاهر ولو اختلف اسم مدرسته في ملفه
     const selfDoc = await getDoc(doc(db, "users", state.user.uid));
@@ -6346,17 +6354,19 @@ async function renderSchoolDashboard(app) {
     const studentById = new Map();
     const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
 
-    const bySchoolSnap = await getDocs(query(collection(db, "users"),
-      where("role", "==", "student"), where("schoolNameNormalized", "==", managedNorm)));
-    bySchoolSnap.forEach(addStudent);
-    const bySchoolExactSnap = await getDocs(query(collection(db, "users"),
+    const bySchoolExactSnap = await safeDocs(query(collection(db, "users"),
       where("role", "==", "student"), where("schoolName", "==", state.managedSchool)));
-    bySchoolExactSnap.forEach(addStudent);
+    if (bySchoolExactSnap) bySchoolExactSnap.forEach(addStudent);
+    const bySchoolSnap = await safeDocs(query(collection(db, "users"),
+      where("role", "==", "student"), where("schoolNameNormalized", "==", managedNorm)));
+    if (bySchoolSnap) bySchoolSnap.forEach(addStudent);
 
+    // طلاب كل معلم بمعلمه: الطالب القديم بلا مدرسة على حسابه يظهر
+    // ما دام مرتبطًا بمعلم من مدرسة المدير.
     for (const t of schoolTeachers) {
-      const stuSnap = await getDocs(query(collection(db, "users"),
+      const stuSnap = await safeDocs(query(collection(db, "users"),
         where("role", "==", "student"), where("teacherId", "==", t.id)));
-      stuSnap.forEach(addStudent);
+      if (stuSnap) stuSnap.forEach(addStudent);
     }
     schoolStudents = [...studentById.values()].filter(st =>
       schoolTeachers.some(t => t.id === st.teacherId) ||
