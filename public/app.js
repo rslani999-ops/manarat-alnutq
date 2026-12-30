@@ -35,6 +35,7 @@ import {
   uploadBytes,
   getDownloadURL
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-storage.js";
+import { cleanSchoolName, cleanCityName, normalizeSchoolName, normalizeCityName, sameSchoolName, sameSchool, uniqueSchoolNames, filterFreeStudentsForTeacher } from "./school-utils.js";
 /* ─── [END SEC-01] ─── */
 
 
@@ -638,6 +639,8 @@ let state = {
   targetTeacherId: null,   // إضافة معرف المعلم المطلوب للمدير
   myStudents: [],
   freeStudents: [],
+  schoolName: null,
+  schoolCity: null,
   currentStudent: null,
   diagEval: {},
   currentSession: null,
@@ -916,7 +919,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
       try {
         if (iepPrintArea) { iepPrintArea.remove(); iepPrintArea = null; }
         await signOut(auth);
-        state.user = null; state.role = null; state.managedSchool = null;
+        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null;
         state.currentStudent = null; state.myStudents = []; state.freeStudents = [];
         state.view = 'home';
         showToast('تم تسجيل الخروج بنجاح');
@@ -1179,6 +1182,72 @@ function renderRegister(app) {
       <option value="teacher">معلم (يتطلب اعتماد الإدارة)</option>
     </select>
 
+    <!-- المدرسة كتابة حرة، والمدينة بجانبها حتى لا تلتبس المدارس المتشابهة الاسم -->
+    <div id="schoolSection" style="margin-top:10px;">
+      <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
+        <div>
+          <label for="schoolNameInput" style="display:block; font-size:13px; font-weight:bold; color:#334155; margin-bottom:6px;">🏫 اسم المدرسة</label>
+          <input type="text" id="schoolNameInput" placeholder="مثال: مدرسة النور الابتدائية" autocomplete="off">
+        </div>
+        <div>
+          <label for="schoolCityInput" style="display:block; font-size:13px; font-weight:bold; color:#334155; margin-bottom:6px;">📍 المدينة</label>
+          <input type="text" id="schoolCityInput" list="knownCities" placeholder="مثال: حفر الباطن" autocomplete="off">
+          <datalist id="knownCities">
+        <option value="الرياض"></option>
+        <option value="جدة"></option>
+        <option value="مكة المكرمة"></option>
+        <option value="المدينة المنورة"></option>
+        <option value="الدمام"></option>
+        <option value="الخبر"></option>
+        <option value="الظهران"></option>
+        <option value="الأحساء"></option>
+        <option value="القطيف"></option>
+        <option value="الجبيل"></option>
+        <option value="حفر الباطن"></option>
+        <option value="الخفجي"></option>
+        <option value="النعيرية"></option>
+        <option value="بقيق"></option>
+        <option value="رأس تنورة"></option>
+        <option value="تبوك"></option>
+        <option value="حائل"></option>
+        <option value="بريدة"></option>
+        <option value="عنيزة"></option>
+        <option value="الرس"></option>
+        <option value="البكيرية"></option>
+        <option value="الدوادمي"></option>
+        <option value="المجمعة"></option>
+        <option value="شقراء"></option>
+        <option value="عفيف"></option>
+        <option value="الخرج"></option>
+        <option value="وادي الدواسر"></option>
+        <option value="أبها"></option>
+        <option value="خميس مشيط"></option>
+        <option value="نجران"></option>
+        <option value="جازان"></option>
+        <option value="الباحة"></option>
+        <option value="الطائف"></option>
+        <option value="ينبع"></option>
+        <option value="العلا"></option>
+        <option value="ضباء"></option>
+        <option value="الوجه"></option>
+        <option value="أملج"></option>
+        <option value="القريات"></option>
+        <option value="عرعر"></option>
+        <option value="رفحاء"></option>
+        <option value="سكاكا"></option>
+        <option value="دومة الجندل"></option>
+        <option value="القنفذة"></option>
+        <option value="الليث"></option>
+        <option value="بيشة"></option>
+        <option value="محايل عسير"></option>
+        <option value="صبيا"></option>
+        <option value="أبو عريش"></option>
+          </datalist>
+        </div>
+      </div>
+      <p id="schoolHint" style="margin:6px 0 0 0; font-size:12px; color:#64748B;">اكتب اسم المدرسة كاملًا ومدينتها بجانبه، حتى لا تلتبس بمدارس بنفس الاسم في مدن أخرى.</p>
+    </div>
+
     <!-- قسم ولي الأمر (يظهر للطلاب فقط) -->
     <div id="parentSection" style="display:block; margin-top:10px; padding:15px; background:#F0F9FF; border-radius:12px; border:1px solid #BAE6FD;">
       <h4 style="margin:0 0 10px 0; color:#0284C7; font-size:14px;">👨‍👩‍👦 بيانات ولي الأمر والموافقة</h4>
@@ -1216,14 +1285,17 @@ function renderRegister(app) {
   const roleSelect = card.querySelector('#role');
   const parentSection = card.querySelector('#parentSection');
   const teacherNotice = card.querySelector('#teacherNotice');
-  
+  const schoolHint = card.querySelector('#schoolHint');
+
   roleSelect.onchange = () => {
     if (roleSelect.value === 'teacher') {
       parentSection.style.display = 'none';
       teacherNotice.style.display = 'block';
+      schoolHint.textContent = 'اكتب اسم مدرستك كاملًا ومدينتها بجانبه، حتى لا تلتبس بمدارس بنفس الاسم في مدن أخرى.';
     } else {
       parentSection.style.display = 'block';
       teacherNotice.style.display = 'none';
+      schoolHint.textContent = 'اكتب اسم مدرسة الطالب كاملًا ومدينتها بجانبه، حتى يظهر لمعلمي مدرسته فقط.';
     }
   };
 
@@ -1235,11 +1307,15 @@ function renderRegister(app) {
     const role = roleSelect.value;
     const termsCheck = document.getElementById('termsCheck').checked;
     
+    const schoolName = cleanSchoolName(document.getElementById('schoolNameInput').value);
+    const schoolCity = cleanCityName(document.getElementById('schoolCityInput').value);
     const parentName = role === 'student' ? document.getElementById('parentName').value.trim() : '';
     const parentEmail = role === 'student' ? document.getElementById('parentEmail').value.trim() : '';
     const parentConsentCheck = role === 'student' ? document.getElementById('parentConsentCheck').checked : true;
 
     if (!email || !password) return showToast('يرجى ملء جميع الحقول المطلوبة');
+    if (!schoolName) return showToast('⚠️ يرجى كتابة اسم المدرسة');
+    if (!schoolCity) return showToast('⚠️ يرجى كتابة مدينة المدرسة');
     if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وسياسة الخصوصية للتسجيل');
     
     if (role === 'student') {
@@ -1257,6 +1333,8 @@ function renderRegister(app) {
         fullName: name || email,
         email: email,
         role: role,
+        schoolName: schoolName,
+        schoolCity: schoolCity,
         teacherId: null,
         diagnostic: {},
         ageGroup: '',
@@ -1264,6 +1342,7 @@ function renderRegister(app) {
         parentEmail: parentEmail,
         parentPhone: '',
         isApproved: role === 'teacher' ? false : true,
+        ...(role === 'teacher' ? { status: 'pending' } : {}),
         termsAccepted: true,
         createdAt: new Date().toISOString()
       };
@@ -1288,6 +1367,8 @@ function renderRegister(app) {
           body: JSON.stringify({
             _subject: "🔔 طلب انضمام معلم جديد - منارة النطق",
             "اسم المعلم": name || email,
+            "المدرسة": schoolName,
+            "المدينة": schoolCity,
             "البريد الإلكتروني": email,
             "رابط الاعتماد": approvalLink
           })
@@ -1464,6 +1545,8 @@ async function fetchUserData(uid) {
 
       state.role = uData.role;
       state.managedSchool = uData.managedSchool || null; // ✅ حفظ مدرسة المدير
+      state.schoolName = uData.schoolName || null;
+      state.schoolCity = uData.schoolCity || null;
       if (uData.comprehensive) state.comprehensive = uData.comprehensive;
       
       // توجيه المدير العام
@@ -1506,7 +1589,10 @@ async function fetchTeacherStudents() {
 
       const qFree = query(collection(db, "users"), where("role", "==", "student"), where("teacherId", "==", null));
       const snapFree = await getDocs(qFree);
-      snapFree.forEach(d => freeStudents.push({ id: d.id, ...d.data() }));
+      const allFree = [];
+      snapFree.forEach(d => allFree.push({ id: d.id, ...d.data() }));
+      // طلاب كل مدرسة لا يظهرون لمدرسة أخرى؛ المرتبطون بمعلم أصلًا لا يتأثرون
+      freeStudents.push(...filterFreeStudentsForTeacher(allFree, state.schoolName, false, state.schoolCity));
     }
     state.myStudents = myStudents;
     state.freeStudents = freeStudents;
@@ -1714,7 +1800,7 @@ async function renderTeacherDashboard(app) {
 
   const freeCard = document.createElement('div');
   freeCard.className = 'card no-print';
-  freeCard.innerHTML = '<h3>➕ الطلاب المتاحون للإضافة (بدون معلم)</h3>';
+  freeCard.innerHTML = '<h3>➕ الطلاب المتاحون للإضافة من مدرستك (بدون معلم)</h3>';
   if (!state.freeStudents.length) {
     freeCard.innerHTML += '<p class="muted">لا يوجد طلاب مستجدون.</p>';
   } else {
@@ -1722,7 +1808,7 @@ async function renderTeacherDashboard(app) {
       const row = document.createElement('div');
       row.className = 'student-row';
       row.innerHTML = `
-        <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-free">متاح للإضافة</span></div>
+        <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-free">متاح للإضافة</span>${st.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${st.schoolName}${st.schoolCity ? ' — ' + st.schoolCity : ''}</div>` : ''}</div>
         <button class="btn btn-success btn-sm" id="claim_${st.id}">إضافة لقائمتي</button>
       `;
       freeCard.appendChild(row);
@@ -2107,6 +2193,7 @@ async function loadProfileData(container) {
     const fullName = userData.fullName || '';
     const email = userData.email || state.user.email || '';
     const schoolName = userData.schoolName || '';
+    const schoolCity = userData.schoolCity || '';
     const principalName = userData.principalName || '';
     const roleLabel = state.role === 'teacher' ? 'معلم' : state.role === 'admin' ? 'مدير' : 'طالب';
 
@@ -2140,7 +2227,7 @@ async function loadProfileData(container) {
       <h2 style="margin:8px 0; color:var(--mint-deep);">${fullName || email}</h2>
       <p style="font-size:14px; color:#555; margin:4px 0;">${email}</p>
       <span class="badge badge-assigned" style="font-size:14px; padding:6px 16px;">${roleLabel}</span>
-      ${isTeacher && schoolName ? `<div style="margin-top:6px;font-size:13px;color:#0F766E;">🏫 <strong>${schoolName}</strong></div>` : ''}
+      ${schoolName ? `<div style="margin-top:6px;font-size:13px;color:#0F766E;">🏫 <strong>${schoolName}${schoolCity ? ' — ' + schoolCity : ''}</strong></div>` : ''}
       ${!isTeacher && userData.ageGroup ? `<div style="margin-top:8px;"><span class="badge" style="background:#FFF8E1; color:#F57F17; font-size:13px; padding:4px 12px;">👶 ${userData.ageGroup} سنوات</span></div>` : ''}
     `;
     container.appendChild(identityCard);
@@ -2186,8 +2273,16 @@ async function loadProfileData(container) {
         <p class="muted" style="font-size:12px; margin-top:4px; margin-bottom:12px; color:#EA580C;">⚠️ ملاحظة: تغيير البريد الإلكتروني يتطلب تأكيداً من البريد الجديد.</p>
 
         ${isTeacher ? `
-          <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
-          <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية" style="margin-bottom:12px;">
+          <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:12px;">
+            <div>
+              <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
+              <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية">
+            </div>
+            <div>
+              <label style="font-weight:bold; display:block; margin-bottom:4px;">📍 المدينة:</label>
+              <input type="text" id="profileSchoolCity" value="${schoolCity}" placeholder="مثال: حفر الباطن">
+            </div>
+          </div>
 
           <label style="font-weight:bold; display:block; margin-bottom:4px;">👔 اسم مدير المدرسة:</label>
           <input type="text" id="profilePrincipalName" value="${principalName}" placeholder="مثال: أ / فلان الفلاني" style="margin-bottom:16px;">
@@ -2274,7 +2369,10 @@ async function loadProfileData(container) {
             updatedAt: new Date().toISOString()
           };
           if (isTeacher) {
-            updatePayload.schoolName = container.querySelector('#profileSchoolName').value.trim();
+            updatePayload.schoolName = cleanSchoolName(container.querySelector('#profileSchoolName').value);
+            updatePayload.schoolCity = cleanCityName(container.querySelector('#profileSchoolCity').value);
+            state.schoolName = updatePayload.schoolName || null;
+            state.schoolCity = updatePayload.schoolCity || null;
             updatePayload.principalName = container.querySelector('#profilePrincipalName').value.trim();
           }
           
@@ -5227,7 +5325,7 @@ async function renderTeacherAchievement(app) {
   } catch (e) { console.error('خطأ في جلب بيانات المعلم:', e); }
   
   const teacherName = teacherData.fullName || teacherData.email || (isViewingOther ? state.targetTeacherName : 'المعلم');
-  const schoolName = teacherData.schoolName || 'مدرسة قتيبة بن مسلم الابتدائية';
+  const schoolName = teacherData.schoolName || '—';
   const principalName = teacherData.principalName || '';
 
   let existingFiles = {};
@@ -5465,7 +5563,7 @@ function printTeacherAchievement(teacherName, existingFiles, autoEvidences, summ
     document.body.appendChild(printArea);
   }
 
-  const schoolName = extraData.schoolName || 'مدرسة قتيبة بن مسلم الابتدائية';
+  const schoolName = extraData.schoolName || '—';
   const principalName = extraData.principalName || '';
 
   printArea.innerHTML = `
@@ -6109,7 +6207,7 @@ async function renderAdminDashboard(app) {
 
   listContainer.querySelectorAll('.appoint-school-admin').forEach(btn => {
     btn.onclick = async () => {
-      const school = prompt(`أدخل اسم المدرسة التي سيديرها المعلم (${btn.dataset.name}):\n(مثال: مدرسة قتيبة بن مسلم الابتدائية)`);
+      const school = prompt(`أدخل اسم المدرسة التي سيديرها المعلم (${btn.dataset.name}):\n(مثال: مدرسة النور الابتدائية)`);
       if (!school || school.trim() === '') return;
       btn.disabled = true; btn.textContent = '⏳';
       try {
@@ -6195,46 +6293,52 @@ async function renderSchoolDashboard(app) {
 
   renderTopbar(app, `🏫 إدارة ${state.managedSchool}`, 'لوحة مدير المدرسة', null);
 
-  let allUsers = [];
+  // جلب مقيد بمدرسة المدير فقط، توافقًا مع قواعد Firestore المنشورة:
+  // لا جلب لكل المستخدمين؛ معلمو المدرسة باستعلام schoolName المطابق نصيًا،
+  // ثم طلابهم بمعلمهم، وطلاب المدرسة المسجلون باسمها.
+  // اختلاف كتابة اسم المدرسة (همزة/تاء مربوطة) يعني عدم الظهور هنا
+  // حتى تُوحَّد الكتابة، لأن القواعد تطابق النص تمامًا.
+  let schoolTeachers = [];
+  let schoolStudents = [];
   try {
-    const usersSnap = await getDocs(collection(db, "users"));
-    usersSnap.forEach(d => allUsers.push({ id: d.id, ...d.data() }));
-  } catch (e) { 
-    app.innerHTML = `<div class="card"><p style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p></div>`; 
-    return; 
+    const byId = new Map();
+    const addUser = d => { if (!byId.has(d.id)) byId.set(d.id, { id: d.id, ...d.data() }); };
+
+    const teachersSnap = await getDocs(query(collection(db, "users"),
+      where("role", "==", "teacher"), where("schoolName", "==", state.managedSchool)));
+    teachersSnap.forEach(addUser);
+
+    // حساب المدير نفسه دائمًا ظاهر ولو اختلف اسم مدرسته في ملفه
+    const selfDoc = await getDoc(doc(db, "users", state.user.uid));
+    if (selfDoc.exists()) addUser(selfDoc);
+
+    // مدير المدرسة يرى مدرسته بمدينتها: يُستبعد معلم بنفس اسم المدرسة
+    // في مدينة أخرى إن عُرفت مدينته ومدينة المدير، دون تغيير الاستعلام
+    // ولا قواعد Firestore. غياب المدينة عند طرف قديم لا يُقصي صاحبه.
+    const managerCity = (byId.get(state.user.uid) || {}).schoolCity || state.schoolCity || '';
+    schoolTeachers = [...byId.values()].filter(u =>
+      (u.role === 'teacher' || u.id === state.user.uid) &&
+      (u.id === state.user.uid || sameSchool(u.schoolName, u.schoolCity, state.managedSchool, managerCity)));
+
+    const studentById = new Map();
+    const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
+
+    const bySchoolSnap = await getDocs(query(collection(db, "users"),
+      where("role", "==", "student"), where("schoolName", "==", state.managedSchool)));
+    bySchoolSnap.forEach(addStudent);
+
+    for (const t of schoolTeachers) {
+      const stuSnap = await getDocs(query(collection(db, "users"),
+        where("role", "==", "student"), where("teacherId", "==", t.id)));
+      stuSnap.forEach(addStudent);
+    }
+    schoolStudents = [...studentById.values()].filter(st =>
+      schoolTeachers.some(t => t.id === st.teacherId) ||
+      sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
+  } catch (e) {
+    app.innerHTML = `<div class="card"><p style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p></div>`;
+    return;
   }
-
-  function normalizeAr(str) {
-    if (!str) return '';
-    return str.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '');
-  }
-
-  function isSameSchool(adminSchool, teacherSchool) {
-    if (!adminSchool || !teacherSchool) return false;
-    const normAdmin = normalizeAr(adminSchool);
-    const normTeacher = normalizeAr(teacherSchool);
-    if (normAdmin === normTeacher) return true;
-    
-    const stopWords = ['مدرسه', 'ابتدائيه', 'متوسطه', 'ثانويه', 'اداره', 'بن', 'ابن', 'ال', 'و', 'في', 'من'];
-    const adminWords = normAdmin.split(/\s+/).filter(w => w.length > 1 && !stopWords.includes(w));
-    if (adminWords.length === 0) return false;
-    return adminWords.every(word => normTeacher.includes(word));
-  }
-
-  // 1. فلترة المعلمين (يعتمد فقط على مطابقة اسم المدرسة)
-  const schoolTeachers = allUsers.filter(u => {
-    if (u.role !== 'teacher' && u.role !== 'admin') return false;
-    
-    // إضافة حساب المدير الحالي
-    if (u.id === state.user.uid) return true;
-    
-    // مطابقة اسم المدرسة لباقي المعلمين
-    return isSameSchool(state.managedSchool, u.schoolName);
-  });
-
-  // 2. فلترة الطلاب التابعين لهؤلاء المعلمين
-  const teacherIds = schoolTeachers.map(t => t.id);
-  const schoolStudents = allUsers.filter(u => u.role === 'student' && u.teacherId && teacherIds.includes(u.teacherId));
 
   const card = document.createElement('div');
   card.className = 'card';
@@ -6247,7 +6351,7 @@ async function renderSchoolDashboard(app) {
           <div>
             <strong>${t.fullName || 'بدون اسم'} ${t.id === state.user.uid ? '(أنت)' : ''}</strong>
             <div style="font-size:12px; color:#64748B;">${t.email}</div>
-            <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName || 'لم يسجل مدرسة'}</div>
+            <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
@@ -6277,6 +6381,7 @@ async function renderSchoolDashboard(app) {
           <div>
             <strong>${s.fullName || 'بدون اسم'}</strong>
             <div style="font-size:12px; color:#64748B;">المعلم المشرف: ${teacherName}</div>
+            ${s.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${s.schoolName}${s.schoolCity ? ' — ' + s.schoolCity : ''}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px;">
             <button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
