@@ -58,7 +58,7 @@
   <p class="small">النموذج: zipformer_p-arabic-v2 من Quran-Lab، بترخيص عدم الربح NPL-1.1 للمنصات المجانية فقط. الحروف المتاحة الآن هي التي قويت في اختباراتنا فقط؛ بقية الحروف غير متاحة حتى تحقق أوسع.</p>
 </div>
 
-<script src="/ort.wasm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js"></script>
 <script src="/listening-assistant-engine.js"></script>
 <script>
 (function () {
@@ -141,7 +141,7 @@
     downloadBtn.disabled = true;
     progressEl.style.display = 'block';
     setStatus('جارٍ تنزيل النموذج إلى هذا الجهاز…');
-    ort.env.wasm.wasmPaths = '/api/listening-ort/';
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
     ort.env.wasm.numThreads = 1;
     var parts = [], doneBytes = 0;
     var chain = Promise.resolve();
@@ -172,7 +172,8 @@
     }).catch(function (e) {
       downloadBtn.disabled = false;
       progressEl.style.display = 'none';
-      setStatus('تعذر تنزيل النموذج أو تجهيزه: ' + e.message + ' — تحقق من الاتصال وحاول مرة أخرى.');
+      console.error(e);
+      setStatus('تعذر تجهيز المساعد على هذا الجهاز. تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.');
     });
   };
 
@@ -239,7 +240,8 @@
           setStatus('انتهى الاستماع. يمكنك سماع تسجيلك أو إعادة المحاولة.');
           recordBtn.disabled = false;
         }).catch(function (e) {
-          setStatus('تعذر تحليل التسجيل: ' + e.message);
+          console.error(e);
+          setStatus('تعذر تحليل التسجيل. أعد المحاولة، وإن تكرر فجرّب متصفحًا حديثًا.');
           recordBtn.disabled = false;
         });
       };
