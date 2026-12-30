@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مساعد استماع تجريبي — منارة النطق</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f8f7;color:#173b35;margin:0;padding:16px}
+  .wrap{max-width:560px;margin:0 auto}
+  .card{background:#fff;border:1px solid #d8e6e1;border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(23,59,53,.06)}
+  h1{font-size:22px;margin:0 0 6px}
+  .warn{background:#fff7e6;border:1px solid #f0d9a0;border-radius:12px;padding:12px;line-height:1.9;font-size:15px}
+  .letters{display:flex;flex-wrap:wrap;gap:8px}
+  .letters button{width:48px;height:48px;font-size:20px;border-radius:12px;border:1px solid #bcd6cd;background:#eef6f3;cursor:pointer}
+  .letters button.sel{background:#0f766e;color:#fff;border-color:#0f766e}
+  .letters button.off{background:#f1f1f1;color:#999}
+  .word{font-size:44px;text-align:center;margin:10px 0 2px}
+  .pron{text-align:center;color:#5b7a72;font-size:18px}
+  .bigbtn{display:block;width:100%;padding:16px;font-size:18px;border:none;border-radius:14px;background:#0f766e;color:#fff;cursor:pointer;margin-top:12px}
+  .bigbtn:disabled{background:#9db8b1;cursor:default}
+  .bigbtn.rec{background:#b91c1c}
+  .status{text-align:center;color:#5b7a72;min-height:24px;margin-top:10px;line-height:1.8}
+  .result{text-align:center;font-size:26px;font-weight:700;padding:16px;border-radius:14px;display:none}
+  .result.ok{display:block;background:#e6f6ee;color:#166534}
+  .result.sub{display:block;background:#fdecec;color:#991b1b}
+  .result.unclear{display:block;background:#fef3c7;color:#92400e}
+  progress{width:100%;height:14px;display:none}
+  audio{width:100%;margin-top:10px;display:none}
+  .small{font-size:13px;color:#5b7a72;line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>مساعد استماع تجريبي</h1>
+    <div class="warn" id="disclaimer">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقة تسميته نوع الاضطراب في اختباراتنا نحو 81% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
+    <p class="small">التحليل يعمل كليًا على هذا الجهاز: صوتك لا يغادر الجهاز ولا يُحفظ ولا يُرفع، ولا تُحفظ أي نتيجة في حساب.</p>
+  </div>
+
+  <div class="card">
+    <p><strong>اختر الحرف:</strong></p>
+    <div class="letters" id="letters"></div>
+    <p class="small" id="letterNote"></p>
+    <div class="word" id="word">—</div>
+    <div class="pron" id="pron"></div>
+  </div>
+
+  <div class="card">
+    <button class="bigbtn" id="downloadBtn">تنزيل نموذج الاستماع (نحو 73 ميجابايت، مرة واحدة)</button>
+    <progress id="dlProgress" max="100" value="0"></progress>
+    <button class="bigbtn rec" id="recordBtn" disabled>🎙️ سجّل نطقك (4 ثوانٍ)</button>
+    <div class="status" id="status">اختر حرفًا، ثم نزّل النموذج مرة واحدة، ثم سجّل.</div>
+    <audio id="playback" controls></audio>
+    <div class="result" id="result"></div>
+    <div class="warn" id="disclaimer2" style="display:none;margin-top:12px">مساعد استماع تجريبي: قد يخطئ في الحكم، ولا يُعد تشخيصًا. دقة تسميته نوع الاضطراب في اختباراتنا نحو 81% فيما يحكم فيه، ويمتنع عن الحكم في نحو ثلث المحاولات. الحكم النهائي للمعلم وولي الأمر.</div>
+  </div>
+
+  <p class="small">النموذج: zipformer_p-arabic-v2 من Quran-Lab، بترخيص عدم الربح NPL-1.1 للمنصات المجانية فقط. الحروف المتاحة الآن هي التي قويت في اختباراتنا فقط؛ بقية الحروف غير متاحة حتى تحقق أوسع.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js"></script>
+<script src="/listening-assistant-engine.js"></script>
+<script>
+(function () {
+  'use strict';
+  var STRONG = [
+    {"letter": "ا", "word": "ابن", "pron": "اِبْنْ", "hypotheses": [{"type": "correct", "units": [44, 3, 27]}, {"type": "substitution", "subLetter": "ع", "units": [105, 3, 27]}, {"type": "substitution", "subLetter": "ه", "units": [137, 3, 27]}, {"type": "deletion", "units": [48, 27]}, {"type": "addition", "units": [44, 3, 131, 4]}, {"type": "metathesis", "units": [44, 27, 3]}]},
+    {"letter": "ت", "word": "تمر", "pron": "تَمْرْ", "hypotheses": [{"type": "correct", "units": [51, 26, 11]}, {"type": "substitution", "subLetter": "ك", "units": [119, 26, 11]}, {"type": "substitution", "subLetter": "د", "units": [68, 26, 11]}, {"type": "deletion", "units": [127, 11]}, {"type": "addition", "units": [51, 26, 76, 4]}, {"type": "metathesis", "units": [51, 11, 26]}]},
+    {"letter": "ج", "word": "جمل", "pron": "جَمَلْ", "hypotheses": [{"type": "correct", "units": [57, 127, 25]}, {"type": "substitution", "subLetter": "د", "units": [68, 127, 25]}, {"type": "substitution", "subLetter": "ز", "units": [80, 127, 25]}, {"type": "deletion", "units": [127, 25]}, {"type": "addition", "units": [57, 127, 123, 4]}, {"type": "metathesis", "units": [57, 123, 26]}]},
+    {"letter": "ح", "word": "حبل", "pron": "حَبْلْ", "hypotheses": [{"type": "correct", "units": [62, 3, 25]}, {"type": "substitution", "subLetter": "ه", "units": [135, 3, 25]}, {"type": "substitution", "subLetter": "ع", "units": [103, 3, 25]}, {"type": "deletion", "units": [46, 25]}, {"type": "addition", "units": [62, 3, 123, 4]}, {"type": "metathesis", "units": [62, 123, 3]}]},
+    {"letter": "خ", "word": "خبز", "pron": "خُبْزْ", "hypotheses": [{"type": "correct", "units": [66, 3, 12]}, {"type": "substitution", "subLetter": "ح", "units": [63, 3, 12]}, {"type": "substitution", "subLetter": "غ", "units": [107, 3, 12]}, {"type": "deletion", "units": [47, 12]}, {"type": "addition", "units": [66, 3, 80, 4]}, {"type": "metathesis", "units": [66, 12, 3]}]},
+    {"letter": "د", "word": "دفتر", "pron": "دَفْتَرْ", "hypotheses": [{"type": "correct", "units": [68, 22, 51, 11]}, {"type": "substitution", "subLetter": "ت", "units": [51, 22, 51, 11]}, {"type": "substitution", "subLetter": "ط", "units": [96, 22, 51, 11]}, {"type": "deletion", "units": [111, 51, 11]}, {"type": "addition", "units": [68, 22, 51, 76, 4]}, {"type": "metathesis", "units": [68, 4, 111, 11]}]},
+    {"letter": "ر", "word": "رجل", "pron": "رَجُلْ", "hypotheses": [{"type": "correct", "units": [76, 58, 25]}, {"type": "substitution", "subLetter": "ل", "units": [123, 58, 25]}, {"type": "substitution", "subLetter": "غ", "units": [106, 58, 25]}, {"type": "deletion", "units": [58, 25]}, {"type": "addition", "units": [76, 58, 123, 4]}, {"type": "metathesis", "units": [76, 25, 6]}]},
+    {"letter": "ز", "word": "زيت", "pron": "زَيْتْ", "hypotheses": [{"type": "correct", "units": [80, 30, 4]}, {"type": "substitution", "subLetter": "س", "units": [84, 30, 4]}, {"type": "substitution", "subLetter": "ذ", "units": [72, 30, 4]}, {"type": "deletion", "units": [143, 4]}, {"type": "addition", "units": [80, 30, 51, 4]}, {"type": "metathesis", "units": [80, 4, 30]}]},
+    {"letter": "ك", "word": "كلب", "pron": "كَلْبْ", "hypotheses": [{"type": "correct", "units": [119, 25, 3]}, {"type": "substitution", "subLetter": "ت", "units": [51, 25, 3]}, {"type": "substitution", "subLetter": "ق", "units": [114, 25, 3]}, {"type": "deletion", "units": [123, 3]}, {"type": "addition", "units": [119, 25, 46, 4]}, {"type": "metathesis", "units": [119, 46, 25]}]},
+    {"letter": "ل", "word": "لبن", "pron": "لَبَنْ", "hypotheses": [{"type": "correct", "units": [123, 46, 27]}, {"type": "substitution", "subLetter": "ي", "units": [143, 46, 27]}, {"type": "substitution", "subLetter": "ن", "units": [131, 46, 27]}, {"type": "deletion", "units": [46, 27]}, {"type": "addition", "units": [123, 46, 131, 4]}, {"type": "metathesis", "units": [123, 131, 3]}]},
+    {"letter": "ن", "word": "نسر", "pron": "نَسْرْ", "hypotheses": [{"type": "correct", "units": [131, 13, 11]}, {"type": "substitution", "subLetter": "ل", "units": [123, 13, 11]}, {"type": "substitution", "subLetter": "م", "units": [127, 13, 11]}, {"type": "deletion", "units": [84, 11]}, {"type": "addition", "units": [131, 13, 76, 4]}, {"type": "metathesis", "units": [131, 11, 13]}]},
+    {"letter": "ه", "word": "هلال", "pron": "هِلَالْ", "hypotheses": [{"type": "correct", "units": [137, 123, 45, 25]}, {"type": "substitution", "subLetter": "ء", "units": [44, 123, 45, 25]}, {"type": "substitution", "subLetter": "ح", "units": [64, 123, 45, 25]}, {"type": "deletion", "units": [123, 45, 25]}, {"type": "addition", "units": [137, 123, 45, 123, 4]}, {"type": "metathesis", "units": [125, 137, 45, 25]}]},
+    {"letter": "و", "word": "ورد", "pron": "وَرْدْ", "hypotheses": [{"type": "correct", "units": [139, 11, 9]}, {"type": "substitution", "subLetter": "ي", "units": [143, 11, 9]}, {"type": "substitution", "subLetter": "ف", "units": [111, 11, 9]}, {"type": "deletion", "units": [76, 9]}, {"type": "addition", "units": [139, 11, 68, 4]}, {"type": "metathesis", "units": [139, 9, 11]}]}
+  ];
+  var ALL = 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'.split('');
+  var MODEL_PARTS = 9, MODEL_BYTES = 72705392;
+  var selected = null, session = null, recording = false;
+
+  var lettersEl = document.getElementById('letters');
+  var noteEl = document.getElementById('letterNote');
+  var wordEl = document.getElementById('word');
+  var pronEl = document.getElementById('pron');
+  var statusEl = document.getElementById('status');
+  var resultEl = document.getElementById('result');
+  var downloadBtn = document.getElementById('downloadBtn');
+  var recordBtn = document.getElementById('recordBtn');
+  var progressEl = document.getElementById('dlProgress');
+  var playbackEl = document.getElementById('playback');
+
+  ALL.forEach(function (letter) {
+    var item = STRONG.filter(function (w) { return w.letter === letter; })[0];
+    var btn = document.createElement('button');
+    btn.textContent = letter;
+    if (!item) btn.className = 'off';
+    btn.onclick = function () {
+      Array.prototype.forEach.call(lettersEl.children, function (b) { b.classList.remove('sel'); });
+      btn.classList.add('sel');
+      resultEl.className = 'result'; resultEl.textContent = '';
+      document.getElementById('disclaimer2').style.display = 'none';
+      if (!item) {
+        selected = null;
+        wordEl.textContent = '—'; pronEl.textContent = '';
+        noteEl.textContent = 'حرف «' + letter + '» غير متاح في المساعد التجريبي الآن؛ لم يقوَ في اختباراتنا بما يكفي، ولا نريد حكمًا غير موثوق. المتاح الآن الحروف القوية فقط.';
+        recordBtn.disabled = true;
+        return;
+      }
+      selected = item;
+      wordEl.textContent = item.word;
+      pronEl.textContent = 'انطق: ' + item.pron;
+      noteEl.textContent = 'يقارن المساعد نطقك باحتمالات: الصحيح، والإبدال، والحذف، والإضافة، والقلب، ويسمّي الأقرب بصيغة احتمالية.';
+      recordBtn.disabled = !session;
+    };
+    lettersEl.appendChild(btn);
+  });
+
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function fetchPart(part) {
+    var url = '/api/listening-model?part=' + part;
+    if (!window.caches) return fetch(url).then(function (r) { return r.arrayBuffer(); });
+    return caches.open('listening-assistant-model-v2').then(function (cache) {
+      return cache.match(url).then(function (hit) {
+        if (hit) return hit.arrayBuffer();
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('part ' + part + ' HTTP ' + r.status);
+          var clone = r.clone();
+          cache.put(url, clone);
+          return r.arrayBuffer();
+        });
+      });
+    });
+  }
+
+  downloadBtn.onclick = function () {
+    downloadBtn.disabled = true;
+    progressEl.style.display = 'block';
+    setStatus('جارٍ تنزيل النموذج إلى هذا الجهاز…');
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    ort.env.wasm.numThreads = 1;
+    var parts = [], doneBytes = 0;
+    var chain = Promise.resolve();
+    for (var p = 0; p < MODEL_PARTS; p++) {
+      (function (part) {
+        chain = chain.then(function () {
+          return fetchPart(part).then(function (buf) {
+            parts[part] = new Uint8Array(buf);
+            doneBytes += buf.byteLength;
+            progressEl.value = Math.round(doneBytes / MODEL_BYTES * 100);
+            setStatus('جارٍ التنزيل… ' + Math.round(doneBytes / 1048576) + ' من نحو 73 ميجابايت');
+          });
+        });
+      })(p);
+    }
+    chain.then(function () {
+      var model = new Uint8Array(MODEL_BYTES), off = 0;
+      parts.forEach(function (c) { model.set(c, off); off += c.length; });
+      if (off !== MODEL_BYTES) throw new Error('حجم النموذج غير مكتمل');
+      setStatus('جارٍ تجهيز النموذج على الجهاز…');
+      return ListeningEngine.createSession(ort, model);
+    }).then(function (s) {
+      session = s;
+      progressEl.style.display = 'none';
+      downloadBtn.textContent = 'النموذج جاهز على هذا الجهاز ✓';
+      setStatus(selected ? 'جاهز. اضغط التسجيل وانطق الكلمة.' : 'النموذج جاهز. اختر حرفًا من الحروف القوية.');
+      recordBtn.disabled = !selected;
+    }).catch(function (e) {
+      downloadBtn.disabled = false;
+      progressEl.style.display = 'none';
+      console.error(e);
+      setStatus('تعذر تجهيز المساعد على هذا الجهاز. تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.');
+    });
+  };
+
+  function decodeTo16k(blob) {
+    return blob.arrayBuffer().then(function (buf) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      return ctx.decodeAudioData(buf).then(function (audio) {
+        var offline = new OfflineAudioContext(1, Math.ceil(audio.duration * 16000), 16000);
+        var src = offline.createBufferSource();
+        src.buffer = audio;
+        src.connect(offline.destination);
+        src.start();
+        return offline.startRendering().then(function (rendered) {
+          ctx.close();
+          return rendered.getChannelData(0).slice();
+        });
+      });
+    });
+  }
+
+  recordBtn.onclick = function () {
+    if (recording || !session || !selected) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('هذا المتصفح لا يدعم التسجيل. جرّب متصفحًا حديثًا على الهاتف.');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      recording = true;
+      recordBtn.disabled = true;
+      resultEl.className = 'result'; resultEl.textContent = '';
+      document.getElementById('disclaimer2').style.display = 'none';
+      var chunks = [];
+      var recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+      var secondsLeft = 4;
+      setStatus('🔴 يسجّل الآن… انطق «' + selected.word + '» — يتبقى ' + secondsLeft + ' ثوانٍ');
+      var timer = setInterval(function () {
+        secondsLeft--;
+        if (secondsLeft > 0) setStatus('🔴 يسجّل الآن… انطق «' + selected.word + '» — يتبقى ' + secondsLeft + ' ثوانٍ');
+      }, 1000);
+      recorder.onstop = function () {
+        clearInterval(timer);
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        recording = false;
+        var blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        playbackEl.src = URL.createObjectURL(blob);
+        playbackEl.style.display = 'block';
+        setStatus('جارٍ الاستماع على هذا الجهاز…');
+        decodeTo16k(blob).then(function (samples) {
+          var padded = new Float32Array(samples.length + 8000); // 0.5s tail, as in our tests
+          padded.set(samples);
+          var feats = ListeningEngine.fbank(padded);
+          return ListeningEngine.logProbs(ort, session, feats);
+        }).then(function (lp) {
+          var j = ListeningEngine.classify(lp, selected.hypotheses);
+          var NAMES = {'ء':'الهمزة','ا':'الألف','ب':'الباء','ت':'التاء','ج':'الجيم','ح':'الحاء','خ':'الخاء','د':'الدال','ر':'الراء','ز':'الزاي','س':'السين','ط':'الطاء','ع':'العين','غ':'الغين','ف':'الفاء','ق':'القاف','ك':'الكاف','ل':'اللام','م':'الميم','ن':'النون','ه':'الهاء','و':'الواو','ي':'الياء','ذ':'الذال'};
+          var text, cls;
+          if (j.type === 'correct') { text = 'يبدو صحيحًا ✓'; cls = 'result ok'; }
+          else if (j.type === 'substitution') { text = 'يبدو إبدالًا بـ' + (NAMES[j.subLetter] || ('«' + j.subLetter + '»')); cls = 'result sub'; }
+          else if (j.type === 'deletion') { text = 'يبدو حذفًا للحرف'; cls = 'result sub'; }
+          else if (j.type === 'addition') { text = 'يبدو إضافة حرف'; cls = 'result sub'; }
+          else if (j.type === 'metathesis') { text = 'يبدو قلبًا في أصوات الكلمة'; cls = 'result sub'; }
+          else { text = 'غير واضح، أعد المحاولة أو اسمع بنفسك'; cls = 'result unclear'; }
+          resultEl.textContent = text;
+          resultEl.className = cls;
+          document.getElementById('disclaimer2').style.display = 'block';
+          setStatus('انتهى الاستماع. يمكنك سماع تسجيلك أو إعادة المحاولة.');
+          recordBtn.disabled = false;
+        }).catch(function (e) {
+          console.error(e);
+          setStatus('تعذر تحليل التسجيل. أعد المحاولة، وإن تكرر فجرّب متصفحًا حديثًا.');
+          recordBtn.disabled = false;
+        });
+      };
+      recorder.start();
+      setTimeout(function () { if (recorder.state !== 'inactive') recorder.stop(); }, 4000);
+    }).catch(function () {
+      setStatus('لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح ثم حاول مرة أخرى.');
+    });
+  };
+})();
+</script>
+</body>
+</html>
