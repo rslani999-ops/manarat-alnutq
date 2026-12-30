@@ -3564,16 +3564,21 @@ async function renderSpeechSessions(app) {
   const targetTeacherId = state.currentStudent.teacherId || 'none';
 
   let existingSessions = [];
+  let sessionsLoadError = false;
   try {
     let qS;
-    if (state.role === 'admin' || state.managedSchool) {
+    if (isSchoolManagerOnly()) {
+      // مدير المدرسة: قيد المعلم لازم حتى تثبت القواعد أن الجلسات
+      // لمعلم مدرسته؛ الاستعلام بالطالب وحده ترفضه القواعد كله.
+      qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", targetTeacherId));
+    } else if (state.role === 'admin' || state.managedSchool) {
       qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
     } else {
       qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.user.uid));
     }
     const snap = await getDocs(qS);
     snap.forEach(d => existingSessions.push({ id: d.id, ...d.data() }));
-  } catch (e) { console.error('خطأ في جلب الجلسات:', e); }
+  } catch (e) { console.error('خطأ في جلب الجلسات:', e); sessionsLoadError = true; }
 
   function getSuggestedSessionType(letter) {
     const letterSessions = existingSessions
@@ -3658,7 +3663,7 @@ async function renderSpeechSessions(app) {
     </div>
     <button class="btn btn-primary" id="createSessBtn" style="border-radius:50px;padding:10px 30px;margin-top:12px;">🚀 إنشاء الجلسة</button>
   `;
-  app.appendChild(addCard);
+  if (!isSchoolManagerOnly()) app.appendChild(addCard);
 
   const letterSelect = addCard.querySelector('#sessLetter');
   const typeSelect = addCard.querySelector('#sessType');
@@ -3753,7 +3758,9 @@ async function renderSpeechSessions(app) {
   listCard.className = 'card';
   listCard.innerHTML = '<h3>📋 الجلسات المسجلة للطالب</h3>';
   try {
-    if (existingSessions.length === 0) {
+    if (sessionsLoadError) {
+      listCard.innerHTML += '<p class="muted">تعذر تحميل الجلسات. تحقق من الاتصال وحاول مرة أخرى.</p>';
+    } else if (existingSessions.length === 0) {
       listCard.innerHTML += '<p class="muted">لا توجد جلسات سابقة.</p>';
     } else {
       existingSessions.sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
@@ -3853,7 +3860,7 @@ async function renderSingleSession(app) {
 
     <div style="margin-top:12px;">
       <label><strong>📝 التوصيات (اختياري):</strong></label>
-      ${state.role === 'teacher' || state.role === 'admin' ?
+      ${(state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly() ?
         `<textarea id="recommendationsInput" rows="2" style="width:100%;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:'Tajawal';font-size:14px;margin-top:4px;">${recommendations}</textarea>` :
         `<div style="background:#f9f9f9;padding:8px 12px;border-radius:12px;margin-top:4px;">${recommendations || 'لا توجد توصيات'}</div>`
       }
@@ -3865,7 +3872,7 @@ async function renderSingleSession(app) {
       <div><strong>🧑‍🏫 مدرب النطق:</strong> ${teacherName}</div>
     </div>
 
-    ${state.role === 'teacher' || state.role === 'admin' ? `
+    ${(state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly() ? `
       <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
         <button class="btn-eval" data-value="passed" style="background:#E8F5E9;color:#2E7D32;border:2px solid #2E7D32;border-radius:50px;padding:8px 20px;font-weight:bold;cursor:pointer;${currentEval === 'passed' ? 'box-shadow:0 0 0 3px #2E7D32;' : ''}">✅ اجتاز</button>
         <button class="btn-eval" data-value="trained" style="background:#E3F2FD;color:#0288D1;border:2px solid #0288D1;border-radius:50px;padding:8px 20px;font-weight:bold;cursor:pointer;${currentEval === 'trained' ? 'box-shadow:0 0 0 3px #0288D1;' : ''}">🔄 اجتاز بعد تدريب</button>
@@ -3885,11 +3892,11 @@ async function renderSingleSession(app) {
         <button class="btn btn-danger btn-sm" id="deleteSessBtn" style="border-radius:50px;padding:8px 24px;">🗑️ حذف الجلسة</button>
         <button class="btn btn-success btn-sm" id="sendToParentBtn" style="border-radius:50px;padding:8px 24px;">📤 إرسال لولي الأمر</button>
       </div>
-    ` : `<div style="margin-top:12px;background:#F0F7FF;padding:12px;border-radius:16px;font-size:14px;color:#0288D1;">💡 التقييم متاح للمعلم فقط.</div>`}
+    ` : `<div style="margin-top:12px;background:#F0F7FF;padding:12px;border-radius:16px;font-size:14px;color:#0288D1;">💡 ${isSchoolManagerOnly() ? 'أنت تطلع على الجلسة للمتابعة فقط، والتقييم لمعلم الطالب.' : 'التقييم متاح للمعلم فقط.'}</div>`}
   `;
   app.appendChild(infoCard);
 
-  if (state.role === 'teacher' || state.role === 'admin') {
+  if ((state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly()) {
     const sendToParentBtn = infoCard.querySelector('#sendToParentBtn');
     if (sendToParentBtn) {
       sendToParentBtn.onclick = () => {
@@ -3989,7 +3996,7 @@ async function renderSingleSession(app) {
   let content = '';
   const st = sess.sessionType || 1;
 
-  const recordSection = `
+  const recordSection = isSchoolManagerOnly() ? '' : `
     <div style="margin:16px 0;">
       <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
@@ -5833,7 +5840,10 @@ async function renderAchievement(app) {
 
     // ✅ دعم الإدارة: جلب كل الجلسات للطالب (بدون فلترة المعلم)
     let sessionsQuery;
-    if (state.role === 'admin' || state.managedSchool || state.user.email === 'manarat.alnutq@gmail.com') {
+    if (isSchoolManagerOnly()) {
+      // قيد المعلم لازم لإثبات الإذن في القواعد لمدير المدرسة
+      sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.currentStudent.teacherId || 'none'));
+    } else if (state.role === 'admin' || state.managedSchool || state.user.email === 'manarat.alnutq@gmail.com') {
       sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
     } else {
       sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.user.uid));
@@ -5938,7 +5948,8 @@ async function renderAchievement(app) {
   } catch (e) {
     const errorCard = document.createElement('div');
     errorCard.className = 'card';
-    errorCard.innerHTML = `<p class="muted">⚠️ خطأ في تحميل ملف الإنجاز: ${e.message}</p>`;
+    console.error('خطأ في تحميل ملف الإنجاز:', e);
+    errorCard.innerHTML = `<p class="muted">⚠️ تعذر تحميل ملف الإنجاز. تحقق من الاتصال وحاول مرة أخرى.</p>`;
     app.appendChild(errorCard);
   }
 }
