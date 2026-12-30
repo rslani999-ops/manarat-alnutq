@@ -35,7 +35,7 @@ import {
   uploadBytes,
   getDownloadURL
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-storage.js";
-import { cleanSchoolName, normalizeSchoolName, sameSchoolName, uniqueSchoolNames, filterFreeStudentsForTeacher } from "./school-utils.js";
+import { cleanSchoolName, cleanCityName, normalizeSchoolName, normalizeCityName, sameSchoolName, sameSchool, uniqueSchoolNames, filterFreeStudentsForTeacher } from "./school-utils.js";
 /* ─── [END SEC-01] ─── */
 
 
@@ -640,6 +640,7 @@ let state = {
   myStudents: [],
   freeStudents: [],
   schoolName: null,
+  schoolCity: null,
   currentStudent: null,
   diagEval: {},
   currentSession: null,
@@ -918,7 +919,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
       try {
         if (iepPrintArea) { iepPrintArea.remove(); iepPrintArea = null; }
         await signOut(auth);
-        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null;
+        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null;
         state.currentStudent = null; state.myStudents = []; state.freeStudents = [];
         state.view = 'home';
         showToast('تم تسجيل الخروج بنجاح');
@@ -1181,13 +1182,70 @@ function renderRegister(app) {
       <option value="teacher">معلم (يتطلب اعتماد الإدارة)</option>
     </select>
 
-    <!-- المدرسة: المعلم يكتب مدرسته، والطالب يختار من المدارس الموجودة -->
+    <!-- المدرسة كتابة حرة، والمدينة بجانبها حتى لا تلتبس المدارس المتشابهة الاسم -->
     <div id="schoolSection" style="margin-top:10px;">
-      <label for="schoolNameInput" style="display:block; font-size:13px; font-weight:bold; color:#334155; margin-bottom:6px;">🏫 اسم المدرسة</label>
-      <input type="text" id="schoolNameInput" list="knownSchools" placeholder="مثال: مدرسة النور الابتدائية" autocomplete="off">
-      <datalist id="knownSchools"></datalist>
-      <select id="schoolSelect" style="display:none; margin-top:8px;"></select>
-      <p id="schoolHint" style="margin:6px 0 0 0; font-size:12px; color:#64748B;">اختر مدرستك من القائمة إن ظهرت، أو اكتب اسمها كاملًا.</p>
+      <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
+        <div>
+          <label for="schoolNameInput" style="display:block; font-size:13px; font-weight:bold; color:#334155; margin-bottom:6px;">🏫 اسم المدرسة</label>
+          <input type="text" id="schoolNameInput" placeholder="مثال: مدرسة النور الابتدائية" autocomplete="off">
+        </div>
+        <div>
+          <label for="schoolCityInput" style="display:block; font-size:13px; font-weight:bold; color:#334155; margin-bottom:6px;">📍 المدينة</label>
+          <input type="text" id="schoolCityInput" list="knownCities" placeholder="مثال: حفر الباطن" autocomplete="off">
+          <datalist id="knownCities">
+        <option value="الرياض"></option>
+        <option value="جدة"></option>
+        <option value="مكة المكرمة"></option>
+        <option value="المدينة المنورة"></option>
+        <option value="الدمام"></option>
+        <option value="الخبر"></option>
+        <option value="الظهران"></option>
+        <option value="الأحساء"></option>
+        <option value="القطيف"></option>
+        <option value="الجبيل"></option>
+        <option value="حفر الباطن"></option>
+        <option value="الخفجي"></option>
+        <option value="النعيرية"></option>
+        <option value="بقيق"></option>
+        <option value="رأس تنورة"></option>
+        <option value="تبوك"></option>
+        <option value="حائل"></option>
+        <option value="بريدة"></option>
+        <option value="عنيزة"></option>
+        <option value="الرس"></option>
+        <option value="البكيرية"></option>
+        <option value="الدوادمي"></option>
+        <option value="المجمعة"></option>
+        <option value="شقراء"></option>
+        <option value="عفيف"></option>
+        <option value="الخرج"></option>
+        <option value="وادي الدواسر"></option>
+        <option value="أبها"></option>
+        <option value="خميس مشيط"></option>
+        <option value="نجران"></option>
+        <option value="جازان"></option>
+        <option value="الباحة"></option>
+        <option value="الطائف"></option>
+        <option value="ينبع"></option>
+        <option value="العلا"></option>
+        <option value="ضباء"></option>
+        <option value="الوجه"></option>
+        <option value="أملج"></option>
+        <option value="القريات"></option>
+        <option value="عرعر"></option>
+        <option value="رفحاء"></option>
+        <option value="سكاكا"></option>
+        <option value="دومة الجندل"></option>
+        <option value="القنفذة"></option>
+        <option value="الليث"></option>
+        <option value="بيشة"></option>
+        <option value="محايل عسير"></option>
+        <option value="صبيا"></option>
+        <option value="أبو عريش"></option>
+          </datalist>
+        </div>
+      </div>
+      <p id="schoolHint" style="margin:6px 0 0 0; font-size:12px; color:#64748B;">اكتب اسم المدرسة كاملًا ومدينتها بجانبه، حتى لا تلتبس بمدارس بنفس الاسم في مدن أخرى.</p>
     </div>
 
     <!-- قسم ولي الأمر (يظهر للطلاب فقط) -->
@@ -1227,54 +1285,17 @@ function renderRegister(app) {
   const roleSelect = card.querySelector('#role');
   const parentSection = card.querySelector('#parentSection');
   const teacherNotice = card.querySelector('#teacherNotice');
-  const schoolInput = card.querySelector('#schoolNameInput');
-  const schoolSelect = card.querySelector('#schoolSelect');
   const schoolHint = card.querySelector('#schoolHint');
-
-  // اقتراحات/قائمة المدارس الموجودة من معلمين معتمدين.
-  // ملاحظة: قواعد القراءة الحالية قد تمنع هذا الجلب قبل التسجيل،
-  // فعندها تبقى الكتابة الحرة هي الطريق ولا يتعطل التسجيل.
-  (async () => {
-    try {
-      const snap = await getDocs(query(collection(db, "users"), where("role", "==", "teacher"), where("isApproved", "==", true)));
-      const teachers = [];
-      snap.forEach(d => teachers.push(d.data()));
-      const schools = uniqueSchoolNames(teachers);
-      if (!schools.length) return;
-      card.querySelector('#knownSchools').innerHTML =
-        schools.map(n => `<option value="${n.replace(/"/g, '&quot;')}"></option>`).join('');
-      schoolSelect.innerHTML =
-        '<option value="">— اختر مدرستك من القائمة —</option>' +
-        schools.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('') +
-        '<option value="__other__">مدرسة أخرى غير موجودة في القائمة</option>';
-      if (roleSelect.value === 'student') schoolSelect.style.display = 'block';
-      schoolSelect.onchange = () => {
-        if (schoolSelect.value && schoolSelect.value !== '__other__') {
-          schoolInput.value = schoolSelect.value;
-          schoolInput.style.display = 'none';
-        } else {
-          schoolInput.value = '';
-          schoolInput.style.display = 'block';
-          schoolInput.focus();
-        }
-      };
-    } catch (e) {
-      console.warn('تعذر جلب قائمة المدارس قبل التسجيل، الكتابة الحرة متاحة:', e);
-    }
-  })();
 
   roleSelect.onchange = () => {
     if (roleSelect.value === 'teacher') {
       parentSection.style.display = 'none';
       teacherNotice.style.display = 'block';
-      schoolSelect.style.display = 'none';
-      schoolInput.style.display = 'block';
-      schoolHint.textContent = 'اكتب اسم مدرستك كاملًا، واختره من الاقتراحات إن ظهر حتى لا تتكرر المدرسة بصيغ مختلفة.';
+      schoolHint.textContent = 'اكتب اسم مدرستك كاملًا ومدينتها بجانبه، حتى لا تلتبس بمدارس بنفس الاسم في مدن أخرى.';
     } else {
       parentSection.style.display = 'block';
       teacherNotice.style.display = 'none';
-      if (schoolSelect.options.length) schoolSelect.style.display = 'block';
-      schoolHint.textContent = 'اختر مدرسة الطالب من القائمة إن ظهرت، أو اكتب اسمها كاملًا إن لم تكن موجودة.';
+      schoolHint.textContent = 'اكتب اسم مدرسة الطالب كاملًا ومدينتها بجانبه، حتى يظهر لمعلمي مدرسته فقط.';
     }
   };
 
@@ -1287,12 +1308,14 @@ function renderRegister(app) {
     const termsCheck = document.getElementById('termsCheck').checked;
     
     const schoolName = cleanSchoolName(document.getElementById('schoolNameInput').value);
+    const schoolCity = cleanCityName(document.getElementById('schoolCityInput').value);
     const parentName = role === 'student' ? document.getElementById('parentName').value.trim() : '';
     const parentEmail = role === 'student' ? document.getElementById('parentEmail').value.trim() : '';
     const parentConsentCheck = role === 'student' ? document.getElementById('parentConsentCheck').checked : true;
 
     if (!email || !password) return showToast('يرجى ملء جميع الحقول المطلوبة');
-    if (!schoolName) return showToast('⚠️ يرجى كتابة اسم المدرسة أو اختيارها من القائمة');
+    if (!schoolName) return showToast('⚠️ يرجى كتابة اسم المدرسة');
+    if (!schoolCity) return showToast('⚠️ يرجى كتابة مدينة المدرسة');
     if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وسياسة الخصوصية للتسجيل');
     
     if (role === 'student') {
@@ -1311,6 +1334,7 @@ function renderRegister(app) {
         email: email,
         role: role,
         schoolName: schoolName,
+        schoolCity: schoolCity,
         teacherId: null,
         diagnostic: {},
         ageGroup: '',
@@ -1344,6 +1368,7 @@ function renderRegister(app) {
             _subject: "🔔 طلب انضمام معلم جديد - منارة النطق",
             "اسم المعلم": name || email,
             "المدرسة": schoolName,
+            "المدينة": schoolCity,
             "البريد الإلكتروني": email,
             "رابط الاعتماد": approvalLink
           })
@@ -1521,6 +1546,7 @@ async function fetchUserData(uid) {
       state.role = uData.role;
       state.managedSchool = uData.managedSchool || null; // ✅ حفظ مدرسة المدير
       state.schoolName = uData.schoolName || null;
+      state.schoolCity = uData.schoolCity || null;
       if (uData.comprehensive) state.comprehensive = uData.comprehensive;
       
       // توجيه المدير العام
@@ -1566,7 +1592,7 @@ async function fetchTeacherStudents() {
       const allFree = [];
       snapFree.forEach(d => allFree.push({ id: d.id, ...d.data() }));
       // طلاب كل مدرسة لا يظهرون لمدرسة أخرى؛ المرتبطون بمعلم أصلًا لا يتأثرون
-      freeStudents.push(...filterFreeStudentsForTeacher(allFree, state.schoolName, false));
+      freeStudents.push(...filterFreeStudentsForTeacher(allFree, state.schoolName, false, state.schoolCity));
     }
     state.myStudents = myStudents;
     state.freeStudents = freeStudents;
@@ -1782,7 +1808,7 @@ async function renderTeacherDashboard(app) {
       const row = document.createElement('div');
       row.className = 'student-row';
       row.innerHTML = `
-        <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-free">متاح للإضافة</span></div>
+        <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-free">متاح للإضافة</span>${st.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${st.schoolName}${st.schoolCity ? ' — ' + st.schoolCity : ''}</div>` : ''}</div>
         <button class="btn btn-success btn-sm" id="claim_${st.id}">إضافة لقائمتي</button>
       `;
       freeCard.appendChild(row);
@@ -2167,6 +2193,7 @@ async function loadProfileData(container) {
     const fullName = userData.fullName || '';
     const email = userData.email || state.user.email || '';
     const schoolName = userData.schoolName || '';
+    const schoolCity = userData.schoolCity || '';
     const principalName = userData.principalName || '';
     const roleLabel = state.role === 'teacher' ? 'معلم' : state.role === 'admin' ? 'مدير' : 'طالب';
 
@@ -2200,7 +2227,7 @@ async function loadProfileData(container) {
       <h2 style="margin:8px 0; color:var(--mint-deep);">${fullName || email}</h2>
       <p style="font-size:14px; color:#555; margin:4px 0;">${email}</p>
       <span class="badge badge-assigned" style="font-size:14px; padding:6px 16px;">${roleLabel}</span>
-      ${isTeacher && schoolName ? `<div style="margin-top:6px;font-size:13px;color:#0F766E;">🏫 <strong>${schoolName}</strong></div>` : ''}
+      ${schoolName ? `<div style="margin-top:6px;font-size:13px;color:#0F766E;">🏫 <strong>${schoolName}${schoolCity ? ' — ' + schoolCity : ''}</strong></div>` : ''}
       ${!isTeacher && userData.ageGroup ? `<div style="margin-top:8px;"><span class="badge" style="background:#FFF8E1; color:#F57F17; font-size:13px; padding:4px 12px;">👶 ${userData.ageGroup} سنوات</span></div>` : ''}
     `;
     container.appendChild(identityCard);
@@ -2246,8 +2273,16 @@ async function loadProfileData(container) {
         <p class="muted" style="font-size:12px; margin-top:4px; margin-bottom:12px; color:#EA580C;">⚠️ ملاحظة: تغيير البريد الإلكتروني يتطلب تأكيداً من البريد الجديد.</p>
 
         ${isTeacher ? `
-          <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
-          <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية" style="margin-bottom:12px;">
+          <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:12px;">
+            <div>
+              <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
+              <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية">
+            </div>
+            <div>
+              <label style="font-weight:bold; display:block; margin-bottom:4px;">📍 المدينة:</label>
+              <input type="text" id="profileSchoolCity" value="${schoolCity}" placeholder="مثال: حفر الباطن">
+            </div>
+          </div>
 
           <label style="font-weight:bold; display:block; margin-bottom:4px;">👔 اسم مدير المدرسة:</label>
           <input type="text" id="profilePrincipalName" value="${principalName}" placeholder="مثال: أ / فلان الفلاني" style="margin-bottom:16px;">
@@ -2334,7 +2369,10 @@ async function loadProfileData(container) {
             updatedAt: new Date().toISOString()
           };
           if (isTeacher) {
-            updatePayload.schoolName = container.querySelector('#profileSchoolName').value.trim();
+            updatePayload.schoolName = cleanSchoolName(container.querySelector('#profileSchoolName').value);
+            updatePayload.schoolCity = cleanCityName(container.querySelector('#profileSchoolCity').value);
+            state.schoolName = updatePayload.schoolName || null;
+            state.schoolCity = updatePayload.schoolCity || null;
             updatePayload.principalName = container.querySelector('#profilePrincipalName').value.trim();
           }
           
@@ -6274,7 +6312,13 @@ async function renderSchoolDashboard(app) {
     const selfDoc = await getDoc(doc(db, "users", state.user.uid));
     if (selfDoc.exists()) addUser(selfDoc);
 
-    schoolTeachers = [...byId.values()].filter(u => u.role === 'teacher' || u.id === state.user.uid);
+    // مدير المدرسة يرى مدرسته بمدينتها: يُستبعد معلم بنفس اسم المدرسة
+    // في مدينة أخرى إن عُرفت مدينته ومدينة المدير، دون تغيير الاستعلام
+    // ولا قواعد Firestore. غياب المدينة عند طرف قديم لا يُقصي صاحبه.
+    const managerCity = (byId.get(state.user.uid) || {}).schoolCity || state.schoolCity || '';
+    schoolTeachers = [...byId.values()].filter(u =>
+      (u.role === 'teacher' || u.id === state.user.uid) &&
+      (u.id === state.user.uid || sameSchool(u.schoolName, u.schoolCity, state.managedSchool, managerCity)));
 
     const studentById = new Map();
     const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
@@ -6288,7 +6332,9 @@ async function renderSchoolDashboard(app) {
         where("role", "==", "student"), where("teacherId", "==", t.id)));
       stuSnap.forEach(addStudent);
     }
-    schoolStudents = [...studentById.values()];
+    schoolStudents = [...studentById.values()].filter(st =>
+      schoolTeachers.some(t => t.id === st.teacherId) ||
+      sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
   } catch (e) {
     app.innerHTML = `<div class="card"><p style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p></div>`;
     return;
@@ -6305,7 +6351,7 @@ async function renderSchoolDashboard(app) {
           <div>
             <strong>${t.fullName || 'بدون اسم'} ${t.id === state.user.uid ? '(أنت)' : ''}</strong>
             <div style="font-size:12px; color:#64748B;">${t.email}</div>
-            <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName || 'لم يسجل مدرسة'}</div>
+            <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
@@ -6335,6 +6381,7 @@ async function renderSchoolDashboard(app) {
           <div>
             <strong>${s.fullName || 'بدون اسم'}</strong>
             <div style="font-size:12px; color:#64748B;">المعلم المشرف: ${teacherName}</div>
+            ${s.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${s.schoolName}${s.schoolCity ? ' — ' + s.schoolCity : ''}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px;">
             <button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
