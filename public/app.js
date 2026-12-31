@@ -1514,7 +1514,7 @@ async function renderApproveTeacher(app) {
         approveBtn.disabled = true;
         approveBtn.textContent = '⏳ جاري الاعتماد...';
         try {
-          await updateDoc(docRef, { isApproved: true });
+          await updateDoc(docRef, { isApproved: true, status: 'approved' });
           showToast('✅ تم اعتماد المعلم بنجاح');
           approveBtn.outerHTML = '<span class="badge" style="background:#E8F5E9; color:#2E7D32; font-size:16px; padding:10px 20px;">✅ تم الاعتماد</span>';
         } catch (e) {
@@ -1610,7 +1610,7 @@ async function fetchTeacherStudents() {
     }
     state.myStudents = myStudents;
     state.freeStudents = freeStudents;
-  } catch (e) { console.error('خطأ في تحميل الطلاب:', e); }
+  } catch (e) { console.error('خطأ في تحميل الطلاب:', e); showToast('⚠️ تعذر تحميل قائمة الطلاب: ' + e.message); }
 }
 /* ─── [END SEC-27] ─── */
 
@@ -6052,7 +6052,7 @@ async function renderAdminDashboard(app) {
   const teachers = allUsers.filter(u => u.role === 'teacher');
   const admins = allUsers.filter(u => u.role === 'admin');
   const students = allUsers.filter(u => u.role === 'student');
-  const pending = teachers.filter(t => t.isApproved === false);
+  const pending = teachers.filter(t => t.isApproved === false || t.status === 'pending');
 
   const summary = document.createElement('div');
   summary.className = 'summary-dashboard';
@@ -6158,7 +6158,7 @@ async function renderAdminDashboard(app) {
   if (filtered.length === 0) { listContainer.innerHTML = '<p class="muted" style="text-align:center; padding:20px;">لا توجد نتائج.</p>'; return; }
 
   filtered.forEach(u => {
-    const isPending = u.role === 'teacher' && u.isApproved === false;
+    const isPending = u.role === 'teacher' && (u.isApproved === false || u.status === 'pending');
     const roleBadge = u.role === 'admin' ? '<span class="badge" style="background:#FEF3C7; color:#92400E;">👑 مدير عام</span>' : u.role === 'teacher' ? '<span class="badge" style="background:#DBEAFE; color:#1E40AF;">👨‍🏫 معلم</span>' : '<span class="badge" style="background:#D1FAE5; color:#065F46;">🧒 طالب</span>';
     
     const isSelf = u.id === state.user.uid;
@@ -6220,7 +6220,7 @@ async function renderAdminDashboard(app) {
   listContainer.querySelectorAll('.approve-btn').forEach(btn => {
     btn.onclick = async () => {
       btn.disabled = true; btn.textContent = '⏳';
-      try { await updateDoc(doc(db, "users", btn.dataset.id), { isApproved: true }); showToast('✅ تم الاعتماد'); render(); } catch (e) { showToast('❌ ' + e.message); btn.disabled = false; btn.textContent = '✅ اعتماد'; }
+      try { await updateDoc(doc(db, "users", btn.dataset.id), { isApproved: true, status: 'approved' }); showToast('✅ تم الاعتماد'); render(); } catch (e) { showToast('❌ ' + e.message); btn.disabled = false; btn.textContent = '✅ اعتماد'; }
     };
   });
 
