@@ -637,6 +637,7 @@ let state = {
   role: null,
   isGuest: false,          // إضافة حالة الزائر
   targetTeacherId: null,   // إضافة معرف المعلم المطلوب للمدير
+  targetTeacherAliasIds: [], // معرفات مستندات مكررة لنفس إيميل المعلم
   schoolOversight: false,  // دخول تفاصيل الاطلاع من لوحة المدرسة نفسها
   myStudents: [],
   freeStudents: [],
@@ -676,6 +677,14 @@ function guardSchoolManagerView() {
   state.schoolOversight = false;
   showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
   return true;
+}
+// مستندات مكررة لنفس إيميل المعلم: تُعرض بطاقة واحدة، وتُجلب
+// جلساته وإنجازه وطلابه من كل معرفاته حتى لا تختفي بياناته.
+function getTargetTeacherIds() {
+  return [...new Set([state.targetTeacherId, ...(state.targetTeacherAliasIds || [])].filter(Boolean))];
+}
+function isViewingOtherTeacher() {
+  return getTargetTeacherIds().some(id => id !== state.user.uid);
 }
 let toastTimer = null;
 let diagnosticAudio = { letters: {}, words: {} };
@@ -943,7 +952,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
       try {
         if (iepPrintArea) { iepPrintArea.remove(); iepPrintArea = null; }
         await signOut(auth);
-        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null; state.schoolOversight = false;
+        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null; state.schoolOversight = false; state.targetTeacherId = null; state.targetTeacherAliasIds = [];
         state.currentStudent = null; state.myStudents = []; state.freeStudents = [];
         state.view = 'home';
         showToast('تم تسجيل الخروج بنجاح');
@@ -4271,7 +4280,7 @@ async function renderSessionsLog(app) {
 
   // تحديد المعلم المستهدف (إما أنا، أو معلم أتصفحه كمدير)
   const targetTeacherId = state.targetTeacherId || state.user.uid;
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
   const titleName = isViewingOther ? (state.targetTeacherName || 'المعلم') : 'جلساتي';
   
   const backTarget = (state.role === 'admin' || state.user.email === 'manarat.alnutq@gmail.com') 
@@ -4280,6 +4289,7 @@ async function renderSessionsLog(app) {
 
   renderTopbar(app, `📊 سجل الجلسات`, isViewingOther ? `عرض جلسات: ${titleName}` : 'جلساتك المسجلة', () => {
     state.targetTeacherId = null;
+    state.targetTeacherAliasIds = [];
     state.targetTeacherName = null;
     state.view = backTarget;
     render();
@@ -4314,10 +4324,12 @@ async function renderSessionsLog(app) {
   }
 
   try {
-    const q = query(collection(db, "sessions"), where("teacherId", "==", targetTeacherId));
-    const snap = await getDocs(q);
-    const allSessions = [];
-    snap.forEach(d => allSessions.push({ id: d.id, ...d.data() }));
+    const sessionById = new Map();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snap = await getDocs(query(collection(db, "sessions"), where("teacherId", "==", tid)));
+      snap.forEach(d => { if (!sessionById.has(d.id)) sessionById.set(d.id, { id: d.id, ...d.data() }); });
+    }
+    const allSessions = [...sessionById.values()];
 
     allSessions.sort((a, b) => {
       const dateA = new Date(a.date || 0);
@@ -4449,7 +4461,7 @@ function printSessionsLog() {
 
 /* ─── [SEC-45] قائمة IEP — IEP Session List (v2: دعم تصفح المعلمين) ─── */
 async function renderIEPSession(app) {
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
   
   // تحديد زر الرجوع بناءً على من قام بفتح الصفحة
   const backTarget = isViewingOther 
@@ -4462,6 +4474,7 @@ async function renderIEPSession(app) {
     state.view = backTarget;
     if (!isSchoolManagerOnly()) {
       state.targetTeacherId = null;
+      state.targetTeacherAliasIds = [];
       state.targetTeacherName = null;
     }
     render();
@@ -4478,13 +4491,16 @@ async function renderIEPSession(app) {
   try {
     if (state.targetTeacherId) {
       // جلب طلاب المعلم المستهدف
-      const q = query(
-        collection(db, "users"), 
-        where("teacherId", "==", state.targetTeacherId), 
-        where("role", "==", "student")
-      );
-      const snap = await getDocs(q);
-      snap.forEach(d => studentsToShow.push({ id: d.id, ...d.data() }));
+      const stuById = new Map();
+      for (const tid of getTargetTeacherIds()) {
+        const snap = await getDocs(query(
+          collection(db, "users"),
+          where("teacherId", "==", tid),
+          where("role", "==", "student")
+        ));
+        snap.forEach(d => { if (!stuById.has(d.id)) stuById.set(d.id, { id: d.id, ...d.data() }); });
+      }
+      studentsToShow = [...stuById.values()];
     } else {
       // جلب طلابي (إذا كان المستخدم معلماً)
       studentsToShow = state.myStudents;
@@ -5312,10 +5328,14 @@ async function renderStudentAchievementList(app) {
     // حتى تثبت القواعد الإذن، وللاطلاع فقط دون أي تعديل.
     studentsToShow = [];
     try {
-      const snap = await getDocs(query(collection(db, "users"),
-        where("teacherId", "==", state.targetTeacherId || 'none'),
-        where("role", "==", "student")));
-      snap.forEach(d => studentsToShow.push({ id: d.id, ...d.data() }));
+      const stuById = new Map();
+      for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : ['none'])) {
+        const snap = await getDocs(query(collection(db, "users"),
+          where("teacherId", "==", tid),
+          where("role", "==", "student")));
+        snap.forEach(d => { if (!stuById.has(d.id)) stuById.set(d.id, { id: d.id, ...d.data() }); });
+      }
+      studentsToShow = [...stuById.values()];
     } catch (e) {
       console.error('تعذر جلب طلاب المعلم:', e);
       card.innerHTML += '<p class="muted">⚠️ تعذر تحميل ملفات إنجاز الطلاب. تحقق من الاتصال وحاول مرة أخرى.</p>';
@@ -5383,7 +5403,7 @@ async function renderTeacherAchievement(app) {
   }
   
   const targetTeacherId = state.targetTeacherId || state.user.uid;
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
   if (isSchoolManagerOnly() && !isViewingOther) {
     showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
     state.view = 'school-dashboard';
@@ -5396,6 +5416,7 @@ async function renderTeacherAchievement(app) {
 
   renderTopbar(app, '📁 ملف إنجاز المعلم', isViewingOther ? `عرض إنجاز المعلم` : 'المعايير والأدلة والشواهد', () => {
     state.targetTeacherId = null;
+    state.targetTeacherAliasIds = [];
     state.targetTeacherName = null;
     state.view = backTarget;
     render();
@@ -5403,8 +5424,13 @@ async function renderTeacherAchievement(app) {
 
   let teacherData = {};
   try {
-    const teacherDoc = await getDoc(doc(db, "users", targetTeacherId));
-    if (teacherDoc.exists()) teacherData = teacherDoc.data();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const teacherDoc = await getDoc(doc(db, "users", tid));
+      if (teacherDoc.exists()) {
+        const data = teacherDoc.data();
+        for (const k of Object.keys(data)) if (!teacherData[k]) teacherData[k] = data[k];
+      }
+    }
   } catch (e) { console.error('خطأ في جلب بيانات المعلم:', e); }
   
   const teacherName = teacherData.fullName || teacherData.email || (isViewingOther ? state.targetTeacherName : 'المعلم');
@@ -5413,28 +5439,37 @@ async function renderTeacherAchievement(app) {
 
   let existingFiles = {};
   try {
-    const filesQuery = query(collection(db, "teacher_files"), where("teacherId", "==", targetTeacherId));
-    const filesSnap = await getDocs(filesQuery);
-    filesSnap.forEach(d => {
-      const data = d.data();
-      const standardId = data.standardId;
-      if (!existingFiles[standardId]) existingFiles[standardId] = [];
-      existingFiles[standardId].push({ id: d.id, ...data });
-    });
+    const fileIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const filesSnap = await getDocs(query(collection(db, "teacher_files"), where("teacherId", "==", tid)));
+      filesSnap.forEach(d => {
+        if (fileIds.has(d.id)) return;
+        fileIds.add(d.id);
+        const data = d.data();
+        const standardId = data.standardId;
+        if (!existingFiles[standardId]) existingFiles[standardId] = [];
+        existingFiles[standardId].push({ id: d.id, ...data });
+      });
+    }
   } catch (e) { console.warn('تعذر جلب المرفقات:', e); }
 
   let teacherSessions = [];
   try {
-    const qS = query(collection(db, "sessions"), where("teacherId", "==", targetTeacherId));
-    const snapS = await getDocs(qS);
-    snapS.forEach(d => teacherSessions.push({id: d.id, ...d.data()}));
+    const sessIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snapS = await getDocs(query(collection(db, "sessions"), where("teacherId", "==", tid)));
+      snapS.forEach(d => { if (!sessIds.has(d.id)) { sessIds.add(d.id); teacherSessions.push({id: d.id, ...d.data()}); } });
+    }
   } catch (e) { console.warn(e); }
 
   let studentCount = 0;
   try {
-    const qSt = query(collection(db, "users"), where("teacherId", "==", targetTeacherId), where("role", "==", "student"));
-    const snapSt = await getDocs(qSt);
-    studentCount = snapSt.size;
+    const stuIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snapSt = await getDocs(query(collection(db, "users"), where("teacherId", "==", tid), where("role", "==", "student")));
+      snapSt.forEach(d => stuIds.add(d.id));
+    }
+    studentCount = stuIds.size;
   } catch (e) { console.warn(e); }
 
   const totalSessions = teacherSessions.length;
@@ -6342,8 +6377,8 @@ async function renderAdminDashboard(app) {
     };
   });
 
-  listContainer.querySelectorAll('.view-teacher-sessions').forEach(btn => { btn.onclick = () => { state.view = 'sessions-log'; state.targetTeacherId = btn.dataset.id; render(); }; });
-  listContainer.querySelectorAll('.view-teacher-achv').forEach(btn => { btn.onclick = () => { state.view = 'teacher-achievement'; state.targetTeacherId = btn.dataset.id; render(); }; });
+  listContainer.querySelectorAll('.view-teacher-sessions').forEach(btn => { btn.onclick = () => { state.view = 'sessions-log'; state.targetTeacherId = btn.dataset.id; state.targetTeacherAliasIds = []; render(); }; });
+  listContainer.querySelectorAll('.view-teacher-achv').forEach(btn => { btn.onclick = () => { state.view = 'teacher-achievement'; state.targetTeacherId = btn.dataset.id; state.targetTeacherAliasIds = []; render(); }; });
   listContainer.querySelectorAll('.view-sess-btn').forEach(btn => { btn.onclick = () => { state.currentStudent = allUsers.find(u => u.id === btn.dataset.id); state.view = 'speech-sessions'; render(); }; });
   listContainer.querySelectorAll('.view-achv-btn').forEach(btn => { btn.onclick = () => { state.currentStudent = allUsers.find(u => u.id === btn.dataset.id); state.view = 'achievement'; render(); }; });
 
@@ -6440,9 +6475,28 @@ async function renderSchoolDashboard(app) {
     // في مدينة أخرى إن عُرفت مدينته ومدينة المدير، دون تغيير الاستعلام
     // ولا قواعد Firestore. غياب المدينة عند طرف قديم لا يُقصي صاحبه.
     const managerCity = (byId.get(state.user.uid) || {}).schoolCity || state.schoolCity || '';
-    schoolTeachers = [...byId.values()].filter(u =>
+    const rawSchoolTeachers = [...byId.values()].filter(u =>
       (u.role === 'teacher' || u.id === state.user.uid) &&
       (u.id === state.user.uid || sameSchool(u.schoolName, u.schoolCity, state.managedSchool, managerCity)));
+    // مستندات مكررة لنفس الإيميل بمعرفات مختلفة تظهر معلمًا واحدًا،
+    // مع تفضيل حساب المدير الحالي نفسه، وحفظ بقية المعرفات لجلب
+    // طلابها وجلساتها وإنجازها دون حذف أي بيانات.
+    const teacherByEmail = new Map();
+    for (const u of rawSchoolTeachers) {
+      const emailKey = typeof u.email === 'string' ? u.email.trim().toLowerCase() : '';
+      const key = emailKey ? 'email:' + emailKey : 'id:' + u.id;
+      const existing = teacherByEmail.get(key);
+      if (!existing) {
+        teacherByEmail.set(key, { ...u, aliasIds: [u.id] });
+      } else {
+        existing.aliasIds.push(u.id);
+        if (u.id === state.user.uid && existing.id !== state.user.uid) {
+          const aliasIds = existing.aliasIds;
+          Object.assign(existing, u, { aliasIds });
+        }
+      }
+    }
+    schoolTeachers = [...teacherByEmail.values()];
 
     const studentById = new Map();
     const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
@@ -6457,12 +6511,14 @@ async function renderSchoolDashboard(app) {
     // طلاب كل معلم بمعلمه: الطالب القديم بلا مدرسة على حسابه يظهر
     // ما دام مرتبطًا بمعلم من مدرسة المدير.
     for (const t of schoolTeachers) {
-      const stuSnap = await safeDocs(query(collection(db, "users"),
-        where("role", "==", "student"), where("teacherId", "==", t.id)));
-      if (stuSnap) stuSnap.forEach(addStudent);
+      for (const tid of (t.aliasIds || [t.id])) {
+        const stuSnap = await safeDocs(query(collection(db, "users"),
+          where("role", "==", "student"), where("teacherId", "==", tid)));
+        if (stuSnap) stuSnap.forEach(addStudent);
+      }
     }
     schoolStudents = [...studentById.values()].filter(st =>
-      schoolTeachers.some(t => t.id === st.teacherId) ||
+      schoolTeachers.some(t => (t.aliasIds || [t.id]).includes(st.teacherId)) ||
       sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
   } catch (e) {
     app.innerHTML = `<div class="card"><p style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p></div>`;
@@ -6483,8 +6539,8 @@ async function renderSchoolDashboard(app) {
             <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            ${t.id === state.user.uid ? '' : `<button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
-            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
+            ${(t.id === state.user.uid && !(t.aliasIds || []).some(id => id !== state.user.uid)) ? '' : `<button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-alias-ids="${(t.aliasIds || [t.id]).join(',')}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
+            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-alias-ids="${(t.aliasIds || [t.id]).join(',')}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
             <span class="badge" style="background:${t.id === state.user.uid ? '#10B981' : '#DBEAFE'}; color:${t.id === state.user.uid ? 'white' : '#1E40AF'}; display:flex; align-items:center;">
               ${t.id === state.user.uid ? '👑 مدير المدرسة' : '👨‍🏫 معلم'}
             </span>
@@ -6502,7 +6558,7 @@ async function renderSchoolDashboard(app) {
     <div style="margin-top:10px;" id="schoolStudentsList">
       ${schoolStudents.length === 0 ? '<p class="muted">لا يوجد طلاب مسجلون تحت إشراف معلمي هذه المدرسة.</p>' : ''}
       ${schoolStudents.map(s => {
-        const teacher = schoolTeachers.find(t => t.id === s.teacherId);
+        const teacher = schoolTeachers.find(t => (t.aliasIds || [t.id]).includes(s.teacherId));
         const teacherName = teacher ? teacher.fullName : 'غير معروف';
         
         return `
@@ -6526,6 +6582,7 @@ async function renderSchoolDashboard(app) {
   card.querySelectorAll('.view-teacher-sessions').forEach(btn => {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
+      state.targetTeacherAliasIds = (btn.dataset.aliasIds || btn.dataset.id).split(',').filter(Boolean);
       state.targetTeacherName = btn.dataset.name;
       state.schoolOversight = true;
       state.view = 'sessions-log';
@@ -6536,6 +6593,7 @@ async function renderSchoolDashboard(app) {
   card.querySelectorAll('.view-teacher-achv').forEach(btn => {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
+      state.targetTeacherAliasIds = (btn.dataset.aliasIds || btn.dataset.id).split(',').filter(Boolean);
       state.targetTeacherName = btn.dataset.name;
       state.schoolOversight = true;
       state.view = 'teacher-achievement';
