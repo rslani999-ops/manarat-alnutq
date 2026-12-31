@@ -13,7 +13,7 @@ service cloud.firestore {
     }
     
     function isTeacher() { 
-      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUser(request.auth.uid).role == 'teacher' && (!('status' in getUser(request.auth.uid)) || getUser(request.auth.uid).status == 'approved'); 
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUser(request.auth.uid).role == 'teacher' && (!('status' in getUser(request.auth.uid)) || getUser(request.auth.uid).status == 'approved' || getUser(request.auth.uid).isApproved == true); 
     }
     
     function isSchoolManager() {
