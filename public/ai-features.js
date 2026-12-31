@@ -72,6 +72,7 @@ async function getTeacherInfo() {
 function getStudentInfo() {
   const st = window.state?.currentStudent || {};
   return {
+    id: st.id || '',
     fullName: st.fullName || 'الطالب',
     parentName: st.parentName || 'ولي الأمر',
     parentEmail: st.parentEmail || '',
@@ -511,7 +512,7 @@ function showHomeworkModal(homeworkText, sessionData) {
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
           <button id="copyHWBtn" style="border-radius:50px;padding:10px 20px;background:#EA580C;color:white;border:none;cursor:pointer;font-weight:bold;">📋 نسخ النص</button>
           ${parentPhone ? `<button id="sendWhatsappHwBtn" style="border-radius:50px;padding:10px 20px;background:#25D366;color:white;border:none;cursor:pointer;font-weight:bold;">📤 إرسال لولي الأمر</button>` : ''}
-          ${parentEmail ? `<button id="sendEmailHwBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إيميل</button>` : ''}
+          <button id="sendEmailHwBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إرسال لبريد الطالب</button>
           <button id="closeHWModalBtn" style="border-radius:50px;padding:10px 20px;background:#F0F0F0;color:#333;border:none;cursor:pointer;font-weight:bold;">إغلاق</button>
         </div>
       </div>
@@ -540,10 +541,23 @@ function showHomeworkModal(homeworkText, sessionData) {
 
     const emailBtn = modal.querySelector('#sendEmailHwBtn');
     if (emailBtn) {
-      emailBtn.onclick = () => {
+      emailBtn.onclick = async () => {
         const textarea = modal.querySelector('#homeworkTextarea');
-        const subject = encodeURIComponent(`تمارين منزلية - ${student.fullName} - حرف ${sessionData.letter}`);
-        window.location.href = `mailto:${parentEmail}?subject=${subject}&body=${encodeURIComponent(textarea.value)}`;
+        if (!student.id) { safeToast('⚠️ لا معرف للطالب'); return; }
+        emailBtn.disabled = true; emailBtn.innerHTML = '⏳ جاري الإرسال...';
+        try {
+          const token = await window.auth.currentUser.getIdToken();
+          const res = await fetch(window.location.origin + '/api/homework-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ studentId: student.id, studentName: student.fullName, letter: sessionData.letter, message: textarea.value })
+          });
+          const data = await res.json().catch(() => ({}));
+          safeToast(data.success ? '✅ أُرسلت التمارين إلى بريد الطالب المسجل' : '⚠️ ' + (data.message || 'تعذر الإرسال'));
+        } catch (e) {
+          safeToast('⚠️ تعذر الإرسال، حاول مرة أخرى');
+        }
+        emailBtn.disabled = false; emailBtn.innerHTML = '📧 إرسال لبريد الطالب';
       };
     }
   })();
