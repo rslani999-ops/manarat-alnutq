@@ -3957,16 +3957,25 @@ async function renderSingleSession(app) {
   let content = '';
   const st = sess.sessionType || 1;
 
+  const savedRecordingHtml = (rec) => {
+    if (!rec || typeof rec.base64 !== 'string' || !rec.base64.startsWith('data:audio')) return '';
+    const savedAt = rec.savedAt ? new Date(rec.savedAt).toLocaleString('ar-SA') : '';
+    return `<div style="padding:10px;background:white;border:2px solid #4CAF50;border-radius:12px;margin-bottom:8px;"><audio controls src="${rec.base64}" style="width:100%;"></audio>${savedAt ? `<div style="font-size:12px;color:#6B7A99;text-align:center;margin-top:4px;">محفوظ: ${savedAt}</div>` : ''}</div>`;
+  };
+  const beforeSaved = savedRecordingHtml(sess.beforeRecording);
+  const afterSaved = savedRecordingHtml(sess.afterRecording);
   const recordSection = `
     <div style="margin:16px 0;">
       <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
-        <div id="beforeContent" style="text-align:center;"><button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
+        ${beforeSaved}
+        <div id="beforeContent" style="text-align:center;"><button class="btn-record" id="recordBeforeBtn" data-letter="${letter}">🎤 ${beforeSaved ? 'إعادة التسجيل' : 'سجل الآن'}</button></div>
         <div id="beforePreview" style="margin-top:10px;"></div>
       </div>
       <div id="afterSection" style="background:#E8F5E9;border:2px solid #4CAF50;border-radius:16px;padding:14px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#1B5E20;">🟢 تسجيل بعد التدريب</h4>
-        <div id="afterContent" style="text-align:center;"><button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 سجل الآن</button></div>
+        ${afterSaved}
+        <div id="afterContent" style="text-align:center;"><button class="btn-record" id="recordAfterBtn" data-letter="${letter}">🎤 ${afterSaved ? 'إعادة التسجيل' : 'سجل الآن'}</button></div>
         <div id="afterPreview" style="margin-top:10px;"></div>
       </div>
     </div>
