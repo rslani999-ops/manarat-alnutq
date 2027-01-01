@@ -43,8 +43,8 @@ export default async function handler(req, res) {
   // قراءة خادمية بحساب الخدمة: مستند الطالب العام للتحقق من الملكية،
   // ومستند التواصل الخاص للبريد. الاحتياط الانتقالي بتوكن المعلم يعمل
   // فقط قبل تفعيل مفتاح الخدمة ويُحذف بعده.
-  let studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId)).catch(() => null);
-  let contactDoc = studentDoc ? await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact').catch(() => null) : null;
+  let studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId), req.headers['x-vercel-oidc-token']).catch(() => null);
+  let contactDoc = studentDoc ? await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact', req.headers['x-vercel-oidc-token']).catch(() => null) : null;
   if (!studentDoc) {
     const docRes = await fetch(
       'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),

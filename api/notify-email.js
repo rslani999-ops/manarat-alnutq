@@ -29,12 +29,12 @@ export default async function handler(req, res) {
   const f = (doc, n) => (doc && doc.fields && doc.fields[n] && doc.fields[n].stringValue) || '';
   let to = '';
   try {
-    const studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentUid));
+    const studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentUid), req.headers['x-vercel-oidc-token']);
     const teacherId = f(studentDoc, 'teacherId');
     if (teacherId) {
-      const contact = await adminGetDoc('users/' + encodeURIComponent(teacherId) + '/private/contact');
+      const contact = await adminGetDoc('users/' + encodeURIComponent(teacherId) + '/private/contact', req.headers['x-vercel-oidc-token']);
       to = f(contact, 'email');
-      if (!to) { const tDoc = await adminGetDoc('users/' + encodeURIComponent(teacherId)); to = f(tDoc, 'email'); }
+      if (!to) { const tDoc = await adminGetDoc('users/' + encodeURIComponent(teacherId), req.headers['x-vercel-oidc-token']); to = f(tDoc, 'email'); }
     }
   } catch (e) {}
   if (!to) to = 'manarat.alnutq@gmail.com';
