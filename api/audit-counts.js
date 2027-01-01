@@ -78,7 +78,12 @@ export default async function handler(req, res) {
         exampleOnly,
         hasPhone: phone.length >= 9,
         hasParentEmail: validEmail(parentEmail) && domainCategory(parentEmail) !== 'example',
-        hasAccountEmail: validEmail(email) && domainCategory(email) !== 'example'
+        hasAccountEmail: validEmail(email) && domainCategory(email) !== 'example',
+        parentEmailDomain: domainCategory(parentEmail),
+        accountEmailDomain: domainCategory(email),
+        parentEqualsAccount: !!parentEmail && parentEmail === email,
+        studentId: d.name.split('/').pop(),
+        teacherIdRaw: str(d, 'teacherId')
       });
     });
   }
@@ -117,6 +122,20 @@ export default async function handler(req, res) {
     if (s.createdAt && s.createdAt > g.latestStudent) g.latestStudent = s.createdAt;
   });
 
+  // عدد الجلسات لكل مجموعة (مجمع فقط) لتمييز طلاب التجربة الحقيقية
+  const sessions = await listAll('sessions').catch(() => []);
+  const sessByStudent = {};
+  sessions.forEach(s => { const sid = str(s, 'studentId'); sessByStudent[sid] = (sessByStudent[sid] || 0) + 1; });
+  classified.forEach(s => {
+    const g = groups[s.teacherId];
+    g.sessions = (g.sessions || 0) + (sessByStudent[s.studentId] || 0);
+    g.parentGmail = (g.parentGmail || 0) + (s.parentEmailDomain === 'gmail' ? 1 : 0);
+    g.parentOtherDomain = (g.parentOtherDomain || 0) + (s.parentEmailDomain === 'other' ? 1 : 0);
+    g.accountGmail = (g.accountGmail || 0) + (s.accountEmailDomain === 'gmail' ? 1 : 0);
+    g.accountOtherDomain = (g.accountOtherDomain || 0) + (s.accountEmailDomain === 'other' ? 1 : 0);
+    g.parentEqualsAccount = (g.parentEqualsAccount || 0) + (s.parentEqualsAccount ? 1 : 0);
+  });
+
   const groupList = Object.entries(groups).map(([tid, g]) => ({
     ...g,
     teacherKnown: !!byId[tid],
@@ -131,6 +150,7 @@ export default async function handler(req, res) {
     totalUsers: users.length,
     totalTeachers: teachers.length,
     totalStudents: students.length,
+    totalSessions: sessions.length,
     groups: groupList
   });
 }
