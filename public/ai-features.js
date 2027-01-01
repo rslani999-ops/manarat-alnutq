@@ -75,9 +75,25 @@ function getStudentInfo() {
     id: st.id || '',
     fullName: st.fullName || 'الطالب',
     parentName: st.parentName || 'ولي الأمر',
-    parentEmail: st.parentEmail || '',
-    parentPhone: st.parentPhone || ''
   };
+}
+
+/* إرسال بريد لولي الأمر من داخل المنصة دون كشف بريده للمعلم */
+async function sendParentEmailViaPlatform(student, sessionData, kind, message, btn) {
+  if (!student.id) { safeToast('⚠️ لا معرف للطالب'); return; }
+  const old = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳ جاري الإرسال...';
+  try {
+    const token = await window.auth.currentUser.getIdToken();
+    const res = await fetch(window.location.origin + '/api/homework-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ studentId: student.id, studentName: student.fullName, letter: sessionData.letter, kind, message })
+    });
+    const data = await res.json().catch(() => ({}));
+    safeToast(data.success ? '✅ ' + data.message : '⚠️ ' + (data.message || 'تعذر الإرسال'));
+  } catch (e) { safeToast('⚠️ تعذر الإرسال، حاول مرة أخرى'); }
+  btn.disabled = false; btn.innerHTML = old;
 }
 
 function getSessionDetails(sessionData) {
@@ -410,8 +426,6 @@ async function generateSessionRecommendations(sessionData, studentData) {
 function showAIRecommendationsModal(recommendations, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
-    const parentPhone = student.parentPhone;
     const fullMessage = await buildParentMessage(sessionData, recommendations, 'recommendations');
 
     const modal = document.createElement('div');
@@ -426,8 +440,7 @@ function showAIRecommendationsModal(recommendations, sessionData) {
 
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
           <button id="copyAIBtn" style="border-radius:50px;padding:10px 20px;background:#7C3AED;color:white;border:none;cursor:pointer;font-weight:bold;">📋 نسخ</button>
-          ${parentPhone ? `<button id="sendWhatsappAiBtn" style="border-radius:50px;padding:10px 20px;background:#25D366;color:white;border:none;cursor:pointer;font-weight:bold;">📱 واتساب</button>` : ''}
-          ${parentEmail ? `<button id="sendEmailAiBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إيميل</button>` : ''}
+          <button id="sendEmailAiBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إرسال لبريد الطالب</button>
           <button id="closeAIModalBtn" style="border-radius:50px;padding:10px 20px;background:#F0F0F0;color:#333;border:none;cursor:pointer;font-weight:bold;">إغلاق</button>
         </div>
       </div>
@@ -443,24 +456,10 @@ function showAIRecommendationsModal(recommendations, sessionData) {
       navigator.clipboard.writeText(txt.value).then(() => safeToast('✅ تم نسخ التوصيات'));
     };
 
-    const waBtn = modal.querySelector('#sendWhatsappAiBtn');
-    if (waBtn) {
-      waBtn.onclick = () => {
-        const txt = modal.querySelector('#aiTextarea');
-        let phone = parentPhone.replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '966' + phone.substring(1);
-        if (!phone.startsWith('966') && phone.length === 9) phone = '966' + phone;
-        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(txt.value)}`, '_blank');
-      };
-    }
 
     const emailBtn = modal.querySelector('#sendEmailAiBtn');
     if (emailBtn) {
-      emailBtn.onclick = () => {
-        const txt = modal.querySelector('#aiTextarea');
-        const subject = encodeURIComponent(`توصيات جلسة - ${student.fullName} - حرف ${sessionData.letter}`);
-        window.location.href = `mailto:${parentEmail}?subject=${subject}&body=${encodeURIComponent(txt.value)}`;
-      };
+      emailBtn.onclick = () => sendParentEmailViaPlatform(student, sessionData, 'report', modal.querySelector('#aiTextarea').value, emailBtn);
     }
   })();
 }
@@ -495,8 +494,6 @@ async function generateHomeworkExercises(sessionData, studentData) {
 function showHomeworkModal(homeworkText, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
-    const parentPhone = student.parentPhone;
     const fullMessage = await buildParentMessage(sessionData, homeworkText, 'homework');
 
     const modal = document.createElement('div');
@@ -511,7 +508,6 @@ function showHomeworkModal(homeworkText, sessionData) {
 
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
           <button id="copyHWBtn" style="border-radius:50px;padding:10px 20px;background:#EA580C;color:white;border:none;cursor:pointer;font-weight:bold;">📋 نسخ النص</button>
-          ${parentPhone ? `<button id="sendWhatsappHwBtn" style="border-radius:50px;padding:10px 20px;background:#25D366;color:white;border:none;cursor:pointer;font-weight:bold;">📤 إرسال لولي الأمر</button>` : ''}
           <button id="sendEmailHwBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إرسال لبريد الطالب</button>
           <button id="closeHWModalBtn" style="border-radius:50px;padding:10px 20px;background:#F0F0F0;color:#333;border:none;cursor:pointer;font-weight:bold;">إغلاق</button>
         </div>
@@ -528,16 +524,6 @@ function showHomeworkModal(homeworkText, sessionData) {
       navigator.clipboard.writeText(textarea.value).then(() => safeToast('✅ تم نسخ التمارين بنجاح'));
     };
 
-    const waBtn = modal.querySelector('#sendWhatsappHwBtn');
-    if (waBtn) {
-      waBtn.onclick = () => {
-        const textarea = modal.querySelector('#homeworkTextarea');
-        let phone = parentPhone.replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '966' + phone.substring(1);
-        if (!phone.startsWith('966') && phone.length === 9) phone = '966' + phone;
-        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(textarea.value)}`, '_blank');
-      };
-    }
 
     const emailBtn = modal.querySelector('#sendEmailHwBtn');
     if (emailBtn) {
@@ -597,8 +583,6 @@ async function generateShortStory(sessionData, studentData) {
 function showShortStoryModal(storyText, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
-    const parentPhone = student.parentPhone;
     const fullMessage = await buildParentMessage(sessionData, storyText, 'story');
 
     const modal = document.createElement('div');
@@ -613,8 +597,7 @@ function showShortStoryModal(storyText, sessionData) {
 
         <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
           <button id="copyStoryBtn" style="border-radius:50px;padding:10px 20px;background:#DB2777;color:white;border:none;cursor:pointer;font-weight:bold;">📋 نسخ</button>
-          ${parentPhone ? `<button id="sendWhatsappStoryBtn" style="border-radius:50px;padding:10px 20px;background:#25D366;color:white;border:none;cursor:pointer;font-weight:bold;">📱 واتساب</button>` : ''}
-          ${parentEmail ? `<button id="sendEmailStoryBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إيميل</button>` : ''}
+          <button id="sendEmailStoryBtn" style="border-radius:50px;padding:10px 20px;background:#0891B2;color:white;border:none;cursor:pointer;font-weight:bold;">📧 إرسال لبريد الطالب</button>
           <button id="closeStoryModalBtn" style="border-radius:50px;padding:10px 20px;background:#F0F0F0;color:#333;border:none;cursor:pointer;font-weight:bold;">إغلاق</button>
         </div>
       </div>
@@ -630,24 +613,10 @@ function showShortStoryModal(storyText, sessionData) {
       navigator.clipboard.writeText(txt.value).then(() => safeToast('✅ تم نسخ القصة'));
     };
 
-    const waBtn = modal.querySelector('#sendWhatsappStoryBtn');
-    if (waBtn) {
-      waBtn.onclick = () => {
-        const txt = modal.querySelector('#storyTextarea');
-        let phone = parentPhone.replace(/\D/g, '');
-        if (phone.startsWith('0')) phone = '966' + phone.substring(1);
-        if (!phone.startsWith('966') && phone.length === 9) phone = '966' + phone;
-        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(txt.value)}`, '_blank');
-      };
-    }
 
     const emailBtn = modal.querySelector('#sendEmailStoryBtn');
     if (emailBtn) {
-      emailBtn.onclick = () => {
-        const txt = modal.querySelector('#storyTextarea');
-        const subject = encodeURIComponent(`قصة قصيرة - ${student.fullName} - حرف ${sessionData.letter}`);
-        window.location.href = `mailto:${parentEmail}?subject=${subject}&body=${encodeURIComponent(txt.value)}`;
-      };
+      emailBtn.onclick = () => sendParentEmailViaPlatform(student, sessionData, 'story', modal.querySelector('#storyTextarea').value, emailBtn);
     }
   })();
 }

@@ -262,7 +262,7 @@ async function injectTeacherFollowUp() {
         ${students.map(s => `<option value="${s.id}">${s.fullName || 'طالب'}</option>`).join('')}
       </select>
       <input id="parentReportNote" type="text" placeholder="تعليق أو طلب لولي الأمر (اختياري)" style="padding:10px;border-radius:10px;border:1px solid #BAE6FD;flex:1;min-width:200px;">
-      <button id="parentReportBtn" class="btn btn-sm" style="background:#25D366;color:white;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">📱 تقرير ولي الأمر واتساب</button>
+      <button id="parentReportBtn" class="btn btn-sm" style="background:#0891B2;color:white;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">📧 إرسال التقرير لبريد الطالب</button>
     </div>`;
   anchor.closest('.card')?.after(card) || anchor.after(card);
 
@@ -279,11 +279,52 @@ async function injectTeacherFollowUp() {
       (last?.recommendations ? `توصية المتابعة المنزلية: ${last.recommendations}\n` : '') +
       (card.querySelector('#parentReportNote').value.trim() ? `تعليق المعلم: ${card.querySelector('#parentReportNote').value.trim()}\n` : '') +
       `شكرًا لتعاونكم في تدريب ابنكم في المنزل.`;
-    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+    const btn = card.querySelector('#parentReportBtn');
+    btn.disabled = true;
+    (async () => {
+      try {
+        const token = await window.auth.currentUser.getIdToken();
+        const res = await fetch(window.location.origin + '/api/homework-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ studentId: id, studentName: student?.fullName || '', kind: 'report', message: text })
+        });
+        const data = await res.json().catch(() => ({}));
+        btn.textContent = data.success ? '✅ أُرسل التقرير لبريد الطالب' : '⚠️ ' + (data.message || 'تعذر الإرسال');
+      } catch (e) { btn.textContent = '⚠️ تعذر الإرسال، حاول مرة أخرى'; }
+      btn.disabled = false;
+    })();
   };
 }
 const followUpObserver = new MutationObserver(() => injectTeacherFollowUp());
 followUpObserver.observe(document.body, { childList: true, subtree: true });
+
+
+/* حارس الخصوصية: منع تبادل الجوال/البريد/الروابط في الرسائل، وتنبيه الإدارة عند التكرار */
+function contactInfoIn(text) {
+  const t = String(text || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  return /[\w.+-]+@[\w-]+\.[\w.]+/.test(t)
+    || /(https?:\/\/|www\.|wa\.me|t\.me|bit\.ly)/i.test(t)
+    || /(?:\+?966|0)?5\d{8}/.test(t.replace(/[\s-]/g, ''))
+    || /\d{9,}/.test(t.replace(/[\s-]/g, ''));
+}
+async function guardMessage(text, statusEl) {
+  if (!contactInfoIn(text)) return true;
+  statusEl.textContent = '⚠️ لحماية الجميع، التواصل داخل المنصة فقط: لا يمكن إرسال رقم جوال أو بريد إلكتروني أو رابط خارجي.';
+  try {
+    const key = 'contactGuardAttempts';
+    const n = (parseInt(localStorage.getItem(key) || '0', 10) || 0) + 1;
+    localStorage.setItem(key, String(n));
+    if (n >= 2) {
+      await window.addDoc(window.collection(window.db, 'admin_alerts'), {
+        type: 'contact-exchange-attempt', uid: window.state.user.uid,
+        role: window.state.role || '', attempts: n, createdAt: new Date().toISOString(), status: 'new'
+      });
+      localStorage.setItem(key, '0');
+    }
+  } catch (e) {}
+  return false;
+}
 
 /* رسائل ولي الأمر: تعليق أو طلب من صفحة الطالب، وتنبيه ورد من المعلم */
 let parentMsgStudentDone = false, parentMsgTeacherDone = false;
@@ -305,6 +346,7 @@ async function injectParentMessageForm() {
     <h3 style="color:#92400E;margin:0 0 8px 0;">💬 رسالة ولي الأمر للمعلم</h3>
     <p style="font-size:13px;color:#78350F;">اكتب تعليقك أو طلبك وسيصل المعلم تنبيه للرد عليك هنا.</p>
     <textarea id="parentMessageText" rows="3" placeholder="مثال: نرجو التركيز على حرف الراء في المنزل..." style="width:100%;padding:10px;border-radius:10px;border:1px solid #FDE68A;box-sizing:border-box;"></textarea>
+    <label style="display:block;font-size:13px;margin-top:8px;"><input type="checkbox" id="conductCheck"> أوافق على ميثاق السلوك: التواصل داخل المنصة فقط، دون تبادل جوال أو بريد أو روابط خارجية.</label>
     <button id="parentMessageSend" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;margin-top:8px;">إرسال للمعلم</button>
     <div id="parentMessageStatus" style="font-size:13px;margin-top:8px;"></div>
     <div id="parentMessageList" style="margin-top:12px;"></div>`;
@@ -327,6 +369,8 @@ async function injectParentMessageForm() {
     const text = card.querySelector('#parentMessageText').value.trim();
     const status = card.querySelector('#parentMessageStatus');
     if (!text) { status.textContent = 'اكتب الرسالة أولًا'; return; }
+    if (!card.querySelector('#conductCheck').checked) { status.textContent = 'وافق على ميثاق السلوك أولًا'; return; }
+    if (!(await guardMessage(text, status))) return;
     try {
       await window.addDoc(window.collection(window.db, 'parent_messages'), {
         studentId: window.state.user.uid,
@@ -341,21 +385,15 @@ async function injectParentMessageForm() {
       card.querySelector('#parentMessageText').value = '';
       status.textContent = '✅ وصلت رسالتك للمعلم، وسيظهر رده هنا.';
       try {
-        let teacherEmail = '';
-        if (studentData.teacherId) {
-          const tSnap = await window.getDoc(window.doc(window.db, 'users', studentData.teacherId));
-          teacherEmail = tSnap.data()?.email || '';
-        }
-        if (!teacherEmail) teacherEmail = 'manarat.alnutq@gmail.com';
-        if (teacherEmail && window.auth?.currentUser) {
+        if (window.auth?.currentUser) {
           const token = await window.auth.currentUser.getIdToken();
-          const notifyRes = await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
+          const notifyRes = await fetch(window.location.origin + '/api/notify-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-            body: JSON.stringify({ to: teacherEmail, studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
+            body: JSON.stringify({ studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
           });
           const notifyData = await notifyRes.json().catch(() => ({}));
-          status.textContent += notifyData.success ? ' وتم إرسال إشعار الإيميل للمعلم.' : ' (إشعار الإيميل: ' + (notifyData.message || notifyRes.status) + ')';
+          if (notifyData.success) status.textContent += ' وتم إرسال إشعار الإيميل للمعلم.';
         }
       } catch (e) {}
       loadMine();
@@ -378,20 +416,34 @@ async function injectParentMessagesTeacher() {
   card.id = 'parentMessagesCard';
   card.className = 'card';
   card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
-  card.innerHTML = `<h3 style="color:#92400E;margin:0 0 10px 0;">🔔 رسائل أولياء الأمور ${newCount ? '(' + newCount + ' جديدة)' : ''}</h3>` +
+  // إشعار مضغوط بعدد الرسائل الجديدة (قرار ابومعاذ): الرسائل مطوية
+  // حتى يضغط المعلم الإشعار، وبلا رسائل جديدة يظهر بهدوء.
+  card.style.cssText = newCount
+    ? 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;'
+    : 'border:1px solid #E2E8F0;background:#F8FAFC;margin:15px 0;';
+  card.innerHTML = `<button id="parentMsgToggle" style="width:100%;background:none;border:none;cursor:pointer;text-align:right;font-family:inherit;padding:0;">
+      <h3 style="color:${newCount ? '#92400E' : '#64748B'};margin:0;">🔔 رسائل أولياء الأمور ${newCount ? '<span style="background:#DC2626;color:white;border-radius:50px;padding:2px 10px;font-size:13px;">' + newCount + ' جديدة</span>' : '<span style="font-size:13px;font-weight:normal;">لا رسائل جديدة</span>'} <span id="parentMsgArrow" style="font-size:14px;">▾</span></h3>
+    </button><div id="parentMsgBody" style="display:none;margin-top:10px;">` +
     (items.length ? items.slice(0, 10).map(m => `
       <div style="background:white;border:1px solid #FDE68A;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;">
         <div><b>${m.studentName || 'طالب'}</b>${m.parentName ? ' — ولي الأمر: ' + m.parentName : ''}</div>
         <div style="margin-top:4px;">💬 ${m.message}</div>
         ${m.reply ? `<div style="margin-top:6px;color:#065F46;">👨‍🏫 ردك: ${m.reply}</div>` :
         `<div style="display:flex;gap:6px;margin-top:8px;"><input id="reply_${m.id}" type="text" placeholder="اكتب ردك لولي الأمر" style="flex:1;padding:8px;border-radius:8px;border:1px solid #FDE68A;"><button data-reply="${m.id}" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;">رد</button></div>`}
-      </div>`).join('') : '<div style="font-size:13px;color:#78350F;">لا توجد رسائل بعد.</div>');
+      </div>`).join('') : '<div style="font-size:13px;color:#78350F;">لا توجد رسائل بعد.</div>') + '</div>';
   anchor.closest('.card')?.after(card) || anchor.after(card);
+  card.querySelector('#parentMsgToggle').onclick = () => {
+    const body = card.querySelector('#parentMsgBody');
+    const open = body.style.display === 'none';
+    body.style.display = open ? 'block' : 'none';
+    card.querySelector('#parentMsgArrow').textContent = open ? '▴' : '▾';
+  };
   card.querySelectorAll('[data-reply]').forEach(btn => {
     btn.onclick = async () => {
       const id = btn.dataset.reply;
       const reply = card.querySelector('#reply_' + id).value.trim();
       if (!reply) return;
+      if (!(await guardMessage(reply, btn))) { btn.textContent = '⚠️ ممنوع تبادل بيانات التواصل'; return; }
       await window.updateDoc(window.doc(window.db, 'parent_messages', id), { reply, status: 'answered', repliedAt: new Date().toISOString() });
       btn.parentElement.innerHTML = `<span style="color:#065F46;">👨‍🏫 ردك: ${reply}</span>`;
     };
@@ -599,6 +651,7 @@ function injectSessionParentEval() {
     const text = card.querySelector('#parentEvalText').value.trim();
     const status = card.querySelector('#parentEvalStatus');
     if (!text && !rating) { status.textContent = 'اختر النجوم أو اكتب التقييم أولًا.'; return; }
+    if (text && !(await guardMessage(text, status))) return;
     try {
       await window.addDoc(window.collection(window.db, 'parent_messages'), {
         studentId: session.studentId || '',

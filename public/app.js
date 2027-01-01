@@ -27,7 +27,8 @@ import {
   getDocs,
   query,
   where,
-  deleteDoc
+  deleteDoc,
+  deleteField
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 import {
   getStorage,
@@ -1274,7 +1275,7 @@ function renderRegister(app) {
       <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
         <input type="checkbox" id="termsCheck" required style="margin-top:4px; width:18px; height:18px;">
         <span style="font-size:12px; line-height:1.5; color:#334155;">
-          أوافق على <a href="#" onclick="event.preventDefault(); showPrivacyPolicy();" style="color:#0284C7; text-decoration:underline;">سياسة الخصوصية</a> و <a href="#" onclick="event.preventDefault(); showTermsOfUse();" style="color:#0284C7; text-decoration:underline;">شروط الاستخدام</a>، وأقر بأن المنصة أداة تعليمية مساعدة ولا تغني عن التشخيص الطبي الرسمي.
+          أوافق على <a href="#" onclick="event.preventDefault(); showPrivacyPolicy();" style="color:#0284C7; text-decoration:underline;">سياسة الخصوصية</a> و <a href="#" onclick="event.preventDefault(); showTermsOfUse();" style="color:#0284C7; text-decoration:underline;">شروط الاستخدام</a>، وأقر بأن المنصة أداة تعليمية مساعدة ولا تغني عن التشخيص الطبي الرسمي، وأوافق على ميثاق السلوك: التواصل داخل المنصة فقط، ويُمنع تبادل أرقام الجوال والبريد الإلكتروني والروابط الخارجية مع أي طرف.
         </span>
       </label>
     </div>
@@ -1316,7 +1317,7 @@ function renderRegister(app) {
     if (!email || !password) return showToast('يرجى ملء جميع الحقول المطلوبة');
     if (!schoolName) return showToast('⚠️ يرجى كتابة اسم المدرسة');
     if (!schoolCity) return showToast('⚠️ يرجى كتابة مدينة المدرسة');
-    if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وسياسة الخصوصية للتسجيل');
+    if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وميثاق السلوك: التواصل داخل المنصة فقط، ويُمنع تبادل أرقام الجوال والبريد والروابط الخارجية');
     
     if (role === 'student') {
       if (!parentName || !parentEmail) return showToast('⚠️ يرجى إدخال بيانات ولي الأمر');
@@ -1330,8 +1331,7 @@ function renderRegister(app) {
       const res = await createUserWithEmailAndPassword(auth, email, password);
       
       const userData = {
-        fullName: name || email,
-        email: email,
+        fullName: name || 'مستخدم',
         role: role,
         schoolName: schoolName,
         schoolNameNormalized: normalizeSchoolName(schoolName),
@@ -1340,8 +1340,8 @@ function renderRegister(app) {
         diagnostic: {},
         ageGroup: '',
         parentName: parentName,
-        parentEmail: parentEmail,
-        parentPhone: '',
+        conductAccepted: true,
+        conductAcceptedAt: new Date().toISOString(),
         isApproved: role === 'teacher' ? false : true,
         ...(role === 'teacher' ? { status: 'pending' } : {}),
         termsAccepted: true,
@@ -1358,6 +1358,12 @@ function renderRegister(app) {
       }
 
       await setDoc(doc(db, "users", res.user.uid), userData);
+      await setDoc(doc(db, "users", res.user.uid, "private", "contact"), {
+        email: email,
+        parentEmail: parentEmail || '',
+        parentPhone: '',
+        updatedAt: new Date().toISOString()
+      });
       
       if (role === 'teacher') {
         const approvalLink = `${window.location.origin}/?view=approve-teacher&teacherUid=${res.user.uid}`;
@@ -1488,6 +1494,7 @@ async function renderApproveTeacher(app) {
     }
 
     const teacherData = docSnap.data();
+    try { const priv = await getDoc(doc(db, "users", teacherUid, "private", "contact")); if (priv.exists()) teacherData.email = priv.data().email || teacherData.email; } catch (e) {}
 
     const card = document.createElement('div');
     card.className = 'card';
@@ -1560,6 +1567,22 @@ async function fetchUserData(uid) {
       }
       if (Object.keys(normPatch).length) {
         try { await updateDoc(doc(db, "users", uid), normPatch); } catch (e) { console.error('تعذر ملء الصيغة الموحدة للمدرسة:', e); }
+      }
+      // ترحيل خصوصية ذاتي: نقل بيانات التواصل من مستند المستخدم العام
+      // إلى users/{uid}/private/contact ثم حذفها من العام بعد نجاح النقل.
+      if (uData.email || uData.parentEmail || uData.parentPhone) {
+        try {
+          await setDoc(doc(db, "users", uid, "private", "contact"), {
+            email: uData.email || state.user.email || '',
+            parentEmail: uData.parentEmail || '',
+            parentPhone: uData.parentPhone || '',
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+          await updateDoc(doc(db, "users", uid), {
+            email: deleteField(), parentEmail: deleteField(), parentPhone: deleteField()
+          });
+          delete uData.email; delete uData.parentEmail; delete uData.parentPhone;
+        } catch (e) { console.error('تعذر ترحيل بيانات التواصل الخاصة:', e); }
       }
       if (uData.comprehensive) state.comprehensive = uData.comprehensive;
       
@@ -1695,7 +1718,7 @@ async function renderTeacherDashboard(app) {
       row.style.alignItems = 'flex-start';
       row.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%; flex-wrap:wrap; gap:8px;">
-          <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-assigned">طالبك المباشر</span></div>
+          <div><strong>${st.fullName || 'طالب'}</strong> <span class="badge badge-assigned">طالبك المباشر</span></div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px; padding:6px 10px; background:#F9FDFC; border-radius:8px;">
           <span style="color:#6B7A99; font-size:13px;">👶 الفئة العمرية:</span>
@@ -1802,7 +1825,7 @@ async function renderTeacherDashboard(app) {
       suggestionDiv.style.background = '#F9FDFC';
       suggestionDiv.style.borderRadius = '10px';
       suggestionDiv.innerHTML = `
-        <strong>👤 ${student.fullName || student.email}</strong>
+        <strong>👤 ${student.fullName || 'طالب'}</strong>
         <div style="margin-top:6px;font-size:13px;">
           ${suggestions.map(s => `• ${s}`).join('<br>')}
         </div>
@@ -1822,7 +1845,7 @@ async function renderTeacherDashboard(app) {
       const row = document.createElement('div');
       row.className = 'student-row';
       row.innerHTML = `
-        <div><strong>${st.fullName || st.email}</strong> <span class="badge badge-free">متاح للإضافة</span>${st.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${st.schoolName}${st.schoolCity ? ' — ' + st.schoolCity : ''}</div>` : ''}</div>
+        <div><strong>${st.fullName || 'طالب'}</strong> <span class="badge badge-free">متاح للإضافة</span>${st.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${st.schoolName}${st.schoolCity ? ' — ' + st.schoolCity : ''}</div>` : ''}</div>
         <button class="btn btn-success btn-sm" id="claim_${st.id}">إضافة لقائمتي</button>
       `;
       freeCard.appendChild(row);
@@ -2052,7 +2075,7 @@ async function renderFilteredStudents(letterFilter, ageFilter) {
 
           html += `
             <div style="background:white;padding:8px 12px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;">
-              <span style="font-weight:bold;">${st.fullName || st.email}</span>
+              <span style="font-weight:bold;">${st.fullName || 'طالب'}</span>
               <span style="color:#6B7A99;">${statusText}</span>
             </div>
           `;
@@ -2327,6 +2350,13 @@ async function loadProfileData(container) {
         </div>
       `;
       container.appendChild(parentCard);
+      getDoc(doc(db, "users", state.user.uid, "private", "contact")).then(priv => {
+        if (priv.exists()) {
+          const d = priv.data();
+          const em = parentCard.querySelector('#profileParentEmail'); if (em && d.parentEmail) em.value = d.parentEmail;
+          const ph = parentCard.querySelector('#profileParentPhone'); if (ph && d.parentPhone) ph.value = d.parentPhone;
+        }
+      }).catch(() => {});
     }
 
     const passwordCard = document.createElement('div');
@@ -2423,9 +2453,10 @@ async function loadProfileData(container) {
         saveParentProfileBtn.disabled = true;
         saveParentProfileBtn.textContent = '⏳ جاري الحفظ...';
         try {
-          await updateDoc(doc(db, "users", state.user.uid), {
-            parentName, parentEmail, parentPhone
-          });
+          await updateDoc(doc(db, "users", state.user.uid), { parentName });
+          await setDoc(doc(db, "users", state.user.uid, "private", "contact"), {
+            email: state.user.email || '', parentEmail, parentPhone, updatedAt: new Date().toISOString()
+          }, { merge: true });
           showToast('✅ تم حفظ بيانات ولي الأمر');
           saveParentProfileBtn.disabled = false;
           saveParentProfileBtn.textContent = '💾 حفظ بيانات ولي الأمر';
@@ -2818,7 +2849,7 @@ function renderHome(app) {
   audience.innerHTML = `
     <h2>للأهل والمعلمين</h2>
     <div class="home-audience-grid">
-      <div><h3>📱 تقارير واتساب</h3><p class="muted">تقرير جاهز لولي الأمر بعد الجلسة مع تعليق المعلم.</p></div>
+      <div><h3>📧 تقارير ولي الأمر</h3><p class="muted">تقرير جاهز لولي الأمر بعد الجلسة يصل إلى بريد الطالب المسجل مع تعليق المعلم.</p></div>
       <div><h3>💬 رسائل الأهل</h3><p class="muted">ولي الأمر يرسل ملاحظته من صفحة الطالب والمعلم يرد عليها.</p></div>
       <div><h3>⭐ تقييم ولي الأمر</h3><p class="muted">تقييم بالنجوم وملاحظة بعد كل جلسة يصل إلى المعلم.</p></div>
       <div><h3>📁 ملف إنجاز المعلم</h3><p class="muted">شواهد وأدلة تلقائية من عمل المعلم داخل المنصة.</p></div>
@@ -3060,7 +3091,7 @@ function renderDiagnosticSession(app) {
     state._diagLoadedFor = state.currentStudent.id;
   }
 
-  renderTopbar(app, `تشخيص: ${state.currentStudent?.fullName || state.currentStudent?.email}`, 'تقييم شامل + تشخيص الحروف المتقدم', () => {
+  renderTopbar(app, `تشخيص: ${state.currentStudent?.fullName || 'طالب'}`, 'تقييم شامل + تشخيص الحروف المتقدم', () => {
     state.view = 'teacher-dashboard';
     render();
   });
@@ -3069,7 +3100,7 @@ function renderDiagnosticSession(app) {
   nameCard.className = 'card';
   nameCard.style.background = 'linear-gradient(135deg, #E0F7FA, #B2EBF2)';
   nameCard.style.border = '2px solid var(--mint-deep)';
-  nameCard.innerHTML = `<h2 style="margin:0;color:var(--mint-deep);text-align:center;">👤 الطالب: ${state.currentStudent?.fullName || state.currentStudent?.email || 'غير محدد'}</h2>`;
+  nameCard.innerHTML = `<h2 style="margin:0;color:var(--mint-deep);text-align:center;">👤 الطالب: ${state.currentStudent?.fullName || 'طالب' || 'غير محدد'}</h2>`;
   app.appendChild(nameCard);
 
   let compContainer = document.getElementById('comprehensiveContainer');
@@ -3372,7 +3403,7 @@ function renderDiagnosticSession(app) {
 
 /* ─── [SEC-39] توليد الخطة الفردية — IEP Generator ─── */
 function generateIEP(passed, trained, need, unclear, student) {
-  const studentName = student?.fullName || student?.email || 'الطالب';
+  const studentName = student?.fullName || 'الطالب';
   let diagnosisText = `الطالب: ${studentName}\n\n`;
   if (passed.length > 0) diagnosisText += `✅ الحروف المتقنة: ${passed.join('، ')}\n`;
   if (trained.length > 0) diagnosisText += `🔄 الحروف التي اجتازها بعد تدريب: ${trained.join('، ')}\n`;
@@ -3518,7 +3549,7 @@ async function renderSpeechSessions(app) {
   }
 
   const backTarget = state.role === 'admin' ? 'admin-dashboard' : (state.managedSchool ? 'school-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'student-menu'));
-  renderTopbar(app, `سجل جلسات: ${state.currentStudent.fullName || state.currentStudent.email}`, 'إضافة وتدريب ورصد التقييم', () => {
+  renderTopbar(app, `سجل جلسات: ${state.currentStudent.fullName || 'طالب'}`, 'إضافة وتدريب ورصد التقييم', () => {
     state.view = backTarget; render();
   });
 
@@ -3693,8 +3724,7 @@ async function renderSpeechSessions(app) {
       await addDoc(collection(db, "sessions"), {
         studentId: state.currentStudent.id,
         teacherId: sessionTeacherId,
-        studentName: state.currentStudent.fullName || state.currentStudent.email || 'غير محدد',
-        studentEmail: state.currentStudent.email || '',
+        studentName: state.currentStudent.fullName || 'طالب',
         letter: letter, 
         sessionType: sessionType, 
         sessionNumber, 
@@ -3930,8 +3960,7 @@ async function renderSingleSession(app) {
           const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
           const snapCount = await getDocs(qCount);
           await addDoc(collection(db, "sessions"), {
-            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد',
-            studentEmail: sess.studentEmail || '', letter: sess.letter, sessionType: nextType,
+            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد', letter: sess.letter, sessionType: nextType,
             sessionNumber: snapCount.size + 1, date: new Date().toISOString().split('T')[0],
             duration: sess.duration || '30 دقيقة', goal: getDefaultGoal(sess.letter, nextType),
             tools: sess.tools, method: sess.method, evaluation: 'none', successRate: 0, notes: '', recommendations: '',
@@ -4477,8 +4506,7 @@ async function renderIEPSession(app) {
     item.className = 'iep-student-item';
     item.innerHTML = `
       <div style="font-size:40px;">🧒</div>
-      <div class="student-name">${st.fullName || st.email}</div>
-      <div class="student-email">${st.email}</div>
+      <div class="student-name">${st.fullName || 'طالب'}</div>
     `;
     item.onclick = () => {
       state.currentStudent = st;
@@ -4501,7 +4529,7 @@ async function renderIEPSingleStudent(app) {
 
   const student = state.currentStudent;
 
-  renderTopbar(app, `📋 خطة ${student.fullName || student.email}`, 'الخطة الفردية (IEP)', () => {
+  renderTopbar(app, `📋 خطة ${student.fullName || 'طالب'}`, 'الخطة الفردية (IEP)', () => {
     state.view = 'iep-session';
     render();
   });
@@ -4558,8 +4586,7 @@ async function renderIEPSingleStudent(app) {
     studentCard.style.textAlign = 'center';
     studentCard.innerHTML = `
       <div style="font-size:70px; margin-bottom:10px;">🧒</div>
-      <h2 style="margin:8px 0; color:var(--mint-deep);">${student.fullName || student.email}</h2>
-      <p style="font-size:14px; color:#555;">${student.email || ''}</p>
+      <h2 style="margin:8px 0; color:var(--mint-deep);">${student.fullName || 'طالب'}</h2>
       ${student.ageGroup ? `<span class="badge" style="background:#FFF8E1; color:#F57F17; font-size:13px; padding:4px 12px; margin-top:6px; display:inline-block;">👶 ${student.ageGroup} سنوات</span>` : ''}
     `;
     app.appendChild(studentCard);
@@ -4647,7 +4674,7 @@ function printIEP(student, iepData) {
         <p style="margin:5px 0 0;font-size:14px;color:#555;">الخطة الفردية للطالب (IEP)</p>
         <hr style="border:1px solid #ddd;margin:10px 0;">
       </div>
-      <div style="margin-bottom:15px;"><strong>اسم الطالب:</strong> ${student.fullName || student.email}</div>
+      <div style="margin-bottom:15px;"><strong>اسم الطالب:</strong> ${student.fullName || 'طالب'}</div>
       <div style="margin-bottom:15px;"><h3 style="color:#357E74;">📝 تشخيص الحالة</h3><div style="white-space:pre-wrap;">${iepData.diagnosis || ''}</div></div>
       <div style="margin-bottom:15px;"><h3 style="color:#357E74;">🎯 الهدف العام</h3><div style="white-space:pre-wrap;">${iepData.longGoal || ''}</div></div>
       <div style="margin-bottom:15px;"><h3 style="color:#357E74;">📌 الأهداف القصيرة</h3><div style="white-space:pre-wrap;">${iepData.shortGoals || ''}</div></div>
@@ -5026,7 +5053,7 @@ async function renderWeeklyPlan(app) {
     const needLetters = ALL_LETTERS.filter(l => diag[l]?.status === 'need' || diag[l]?.status === 'unclear');
 
     if (needLetters.length === 0) {
-      completedStudents.push(student.fullName || student.email);
+      completedStudents.push(student.fullName || 'طالب');
       continue;
     }
 
@@ -5087,7 +5114,7 @@ async function renderWeeklyPlan(app) {
       studentsHtml += `
         <div style="display:flex; flex-direction:column; padding:6px 0; border-bottom:1px dashed #eee;">
           <div style="display:flex; justify-content:space-between;">
-            <strong>👤 ${s.student.fullName || s.student.email}</strong>
+            <strong>👤 ${s.student.fullName || 'طالب'}</strong>
             ${severityLabel}
           </div>
           <div style="font-size:12px; color:#6B7A99; margin-top:2px;">
@@ -5130,7 +5157,7 @@ async function renderWeeklyPlan(app) {
       
       studentsHtml += `
         <div style="display:flex; flex-direction:column; padding:6px 0; border-bottom:1px dashed #FED7AA;">
-          <strong>👤 ${s.student.fullName || s.student.email}</strong>
+          <strong>👤 ${s.student.fullName || 'طالب'}</strong>
           <div style="font-size:12px; color:#9A3412; margin-top:2px;">
             الحروف: ${s.needLetters.slice(0, 3).join('، ')} ${s.needLetters.length > 3 ? '...' : ''}
             <br>الإنجاز: ${completedPerLetter}
@@ -5209,7 +5236,7 @@ function printWeeklyPlan() {
     
     const studentsStr = group.students.map(s => 
       `<div style="margin-bottom:4px;">
-        <strong>${s.student.fullName || s.student.email}</strong>
+        <strong>${s.student.fullName || 'طالب'}</strong>
         <span style="font-size:11px;color:#555;">(${s.needLetters.slice(0, 3).join('، ')})</span>
       </div>`
     ).join('');
@@ -5285,8 +5312,7 @@ async function renderStudentAchievementList(app) {
     item.className = 'iep-student-item';
     item.innerHTML = `
       <div style="font-size:40px;">🧒</div>
-      <div class="student-name">${st.fullName || st.email}</div>
-      <div class="student-email">${st.email}</div>
+      <div class="student-name">${st.fullName || 'طالب'}</div>
     `;
     item.onclick = () => {
       state.currentStudent = st;
@@ -5793,7 +5819,7 @@ async function renderAchievement(app) {
     ? (state.role === 'admin' ? 'admin-dashboard' : 'school-dashboard') 
     : (state.role === 'teacher' ? 'student-achievement-list' : 'student-menu');
 
-  renderTopbar(app, '🏆 ملف الإنجاز', `${state.currentStudent.fullName || state.currentStudent.email}`, () => {
+  renderTopbar(app, '🏆 ملف الإنجاز', `${state.currentStudent.fullName || 'طالب'}`, () => {
     state.view = backTarget;
     render();
   });
@@ -5846,8 +5872,7 @@ async function renderAchievement(app) {
     card.innerHTML = `
       <div style="text-align:center; margin-bottom:20px;">
         <div style="font-size:60px;">${achievementIcon}</div>
-        <h2 style="margin:10px 0;color:var(--mint-deep);">${state.currentStudent.fullName || state.currentStudent.email}</h2>
-        <p style="font-size:16px;color:#555;">${state.currentStudent.email || ''}</p>
+        <h2 style="margin:10px 0;color:var(--mint-deep);">${state.currentStudent.fullName || 'طالب'}</h2>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px;">
         <div style="background:white;padding:15px;border-radius:12px;text-align:center;">
@@ -5934,7 +5959,7 @@ function printAchievement(student, data) {
         <p style="margin:5px 0 0;font-size:14px;color:#555;">ملف إنجاز الطالب</p>
         <hr style="border:1px solid #ddd;margin:10px 0;">
       </div>
-      <div style="margin-bottom:15px;text-align:center;"><strong>اسم الطالب:</strong> ${student.fullName || student.email}<br><strong>المستوى:</strong> ${data.achievementLevel} ${data.achievementIcon}</div>
+      <div style="margin-bottom:15px;text-align:center;"><strong>اسم الطالب:</strong> ${student.fullName || 'طالب'}<br><strong>المستوى:</strong> ${data.achievementLevel} ${data.achievementIcon}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px;">
         <div><strong>الحروف المتقنة:</strong> ${data.passedLetters.length}</div>
         <div><strong>الحروف التي تحتاج تدريب:</strong> ${data.needLetters.length}</div>
@@ -6171,7 +6196,7 @@ async function renderAdminDashboard(app) {
     const roleBadge = u.role === 'admin' ? '<span class="badge" style="background:#FEF3C7; color:#92400E;">👑 مدير عام</span>' : u.role === 'teacher' ? '<span class="badge" style="background:#DBEAFE; color:#1E40AF;">👨‍🏫 معلم</span>' : '<span class="badge" style="background:#D1FAE5; color:#065F46;">🧒 طالب</span>';
     
     const isSelf = u.id === state.user.uid;
-    const isMainAdmin = u.email === 'manarat.alnutq@gmail.com';
+    const isMainAdmin = u.id === state.user.uid && state.user.email === 'manarat.alnutq@gmail.com';
     
     let hasData = false, protectedBadge = '';
     
@@ -6212,7 +6237,7 @@ async function renderAdminDashboard(app) {
             <strong style="font-size:16px;">${u.fullName || 'بدون اسم'}</strong>
             ${roleBadge} ${protectedBadge}
           </div>
-          <div style="font-size:12px; color:#64748B; margin-top:4px;">📧 ${u.email || 'بدون بريد'}</div>
+          <div style="font-size:12px; color:#64748B; margin-top:4px;">📧 ${u.email || 'بريد خاص (يظهر في صفحة الاعتماد)'}</div>
           ${u.schoolName ? `<div style="font-size:12px; color:#0F766E;">🏫 ${u.schoolName}</div>` : ''}
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -6377,6 +6402,16 @@ async function renderSchoolDashboard(app) {
         where("role", "==", "student"), where("teacherId", "==", t.id)));
       if (stuSnap) stuSnap.forEach(addStudent);
     }
+    // بريد المعلم يظهر لمدير مدرسته (قرار ابومعاذ): يُقرأ من المستند
+    // الخاص للمعلم وحده، وبريد الطالب/ولي الأمر يبقى محميًا لا يُقرأ هنا.
+    for (const t of schoolTeachers) {
+      if (!t.email) {
+        try {
+          const cSnap = await getDoc(doc(db, "users", t.id, "private", "contact"));
+          if (cSnap.exists()) t.email = cSnap.data().email || '';
+        } catch (e) { /* القواعد قبل النشر قد ترفض؛ يبقى الاسم ظاهرًا */ }
+      }
+    }
     schoolStudents = [...studentById.values()].filter(st =>
       schoolTeachers.some(t => t.id === st.teacherId) ||
       sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
@@ -6395,8 +6430,8 @@ async function renderSchoolDashboard(app) {
         <div style="padding:10px; border:1px solid #E2E8F0; border-radius:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#F8FAFC;">
           <div>
             <strong>${t.fullName || 'بدون اسم'} ${t.id === state.user.uid ? '(أنت)' : ''}</strong>
-            <div style="font-size:12px; color:#64748B;">${t.email}</div>
             <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
+            ${t.email ? `<div style="font-size:12px; color:#64748B;" dir="ltr">📧 ${t.email}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>

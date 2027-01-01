@@ -2,6 +2,7 @@
    دون إظهار بريد الطرفين: الواجهة ترسل معرف الطالب فقط،
    والخادم يقرأ البريد من حساب الطالب ولا يعيده أبدًا. */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { adminGetDoc } from './_firestore-admin.js';
 
 const FIREBASE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const PROJECT = 'manarat-alnutq';
@@ -29,7 +30,9 @@ export default async function handler(req, res) {
     teacherUid = payload.sub || payload.user_id || '';
   } catch { return res.status(401).json({ success: false, message: 'جلسة غير صالحة' }); }
 
-  const { studentId, studentName, letter, message, sessionId } = req.body || {};
+  const { studentId, studentName, letter, message, sessionId, kind } = req.body || {};
+  const kinds = { homework: 'تمارين منزلية', report: 'توصيات جلسة', story: 'قصة قصيرة' };
+  const kindLabel = kinds[kind] || kinds.homework;
   if (!studentId || !message || String(message).length > 6000) {
     return res.status(400).json({ success: false, message: 'بيانات ناقصة' });
   }
@@ -37,18 +40,24 @@ export default async function handler(req, res) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(200).json({ success: false, message: 'خدمة الإيميل غير مفعلة بعد' });
 
-  // قراءة حساب الطالب بتوكن المعلم نفسه، فتخضع لقواعد Firestore المنشورة
-  const docRes = await fetch(
-    'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),
-    { headers: { Authorization: 'Bearer ' + token } }
-  );
-  if (!docRes.ok) return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
-  const studentDoc = await docRes.json().catch(() => null);
+  // قراءة خادمية بحساب الخدمة: مستند الطالب العام للتحقق من الملكية،
+  // ومستند التواصل الخاص للبريد. الاحتياط الانتقالي بتوكن المعلم يعمل
+  // فقط قبل تفعيل مفتاح الخدمة ويُحذف بعده.
+  let studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId)).catch(() => null);
+  let contactDoc = studentDoc ? await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact').catch(() => null) : null;
+  if (!studentDoc) {
+    const docRes = await fetch(
+      'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),
+      { headers: { Authorization: 'Bearer ' + token } }
+    );
+    if (!docRes.ok) return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
+    studentDoc = await docRes.json().catch(() => null);
+  }
   const ownerTeacher = field(studentDoc, 'teacherId');
   if (ownerTeacher && ownerTeacher !== teacherUid) {
     return res.status(403).json({ success: false, message: 'الطالب ليس من طلابك' });
   }
-  const to = field(studentDoc, 'parentEmail') || field(studentDoc, 'email');
+  const to = field(contactDoc, 'parentEmail') || field(contactDoc, 'email') || field(studentDoc, 'parentEmail') || field(studentDoc, 'email');
   if (!to || !to.includes('@')) {
     return res.status(200).json({ success: false, message: 'لا بريد مسجل في حساب الطالب' });
   }
@@ -59,8 +68,8 @@ export default async function handler(req, res) {
     body: JSON.stringify({
       from: process.env.RESEND_FROM || 'Manarat Al-Nutq <onboarding@resend.dev>',
       to: [to],
-      subject: 'تمارين منزلية - ' + (studentName || field(studentDoc, 'fullName') || 'الطالب') + (letter ? ' - حرف ' + letter : ''),
-      text: String(message) + (sessionId && /^[A-Za-z0-9_-]{1,128}$/.test(String(sessionId))
+      subject: kindLabel + ' - ' + (studentName || field(studentDoc, 'fullName') || 'الطالب') + (letter ? ' - حرف ' + letter : ''),
+      text: String(message) + (kindLabel === kinds.homework && sessionId && /^[A-Za-z0-9_-]{1,128}$/.test(String(sessionId))
         ? '\n\n⭐ قيّم أداء طفلك في التمارين المنزلية: https://' + (req.headers.host || 'www.alnutq.com') + '/?homeworkRating=' + encodeURIComponent(String(sessionId))
         : '\n\nللدخول إلى منارة النطق: https://www.alnutq.com')
     })
@@ -69,5 +78,5 @@ export default async function handler(req, res) {
   if (!response.ok) {
     return res.status(502).json({ success: false, message: 'تعذر الإرسال: ' + (detail.message || detail.name || response.status) });
   }
-  return res.status(200).json({ success: true, message: 'أُرسلت التمارين إلى بريد الطالب المسجل' });
+  return res.status(200).json({ success: true, message: 'أُرسلت إلى بريد الطالب المسجل' });
 }

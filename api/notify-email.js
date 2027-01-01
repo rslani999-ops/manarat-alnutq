@@ -1,5 +1,6 @@
 /* إشعار إيميل للمعلم عند رسالة ولي أمر — Resend المجاني */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { adminGetDoc } from './_firestore-admin.js';
 
 const FIREBASE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 
@@ -11,16 +12,32 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ success: false });
   const auth = req.headers.authorization || '';
   if (!auth.startsWith('Bearer ')) return res.status(401).json({ success: false, message: 'للمسجلين فقط' });
+  let studentUid = '';
   try {
-    await jwtVerify(auth.slice(7), FIREBASE_JWKS, {
+    const { payload } = await jwtVerify(auth.slice(7), FIREBASE_JWKS, {
       issuer: 'https://securetoken.google.com/manarat-alnutq',
       audience: 'manarat-alnutq'
     });
+    studentUid = payload.sub || payload.user_id || '';
   } catch { return res.status(401).json({ success: false, message: 'جلسة غير صالحة' }); }
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(200).json({ success: false, message: 'خدمة الإيميل غير مفعلة بعد' });
-  const { to, studentName, parentName, message } = req.body || {};
-  if (!to || !message || String(message).length > 1000) return res.status(400).json({ success: false });
+  const { studentName, parentName, message } = req.body || {};
+  if (!message || String(message).length > 1000) return res.status(400).json({ success: false });
+  // لا يقبل الخادم عنوان بريد من الواجهة: يشتق معلم الطالب من مستنده
+  // ويقرأ بريد المعلم من مستند التواصل الخاص بحساب الخدمة.
+  const f = (doc, n) => (doc && doc.fields && doc.fields[n] && doc.fields[n].stringValue) || '';
+  let to = '';
+  try {
+    const studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentUid));
+    const teacherId = f(studentDoc, 'teacherId');
+    if (teacherId) {
+      const contact = await adminGetDoc('users/' + encodeURIComponent(teacherId) + '/private/contact');
+      to = f(contact, 'email');
+      if (!to) { const tDoc = await adminGetDoc('users/' + encodeURIComponent(teacherId)); to = f(tDoc, 'email'); }
+    }
+  } catch (e) {}
+  if (!to) to = 'manarat.alnutq@gmail.com';
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
