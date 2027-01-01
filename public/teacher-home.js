@@ -442,12 +442,37 @@ function thEnsureParentMessages() {
   return card;
 }
 
-/* بطلب ابومعاذ: الدخول على الجلسة من جدول «جلساتي» بالضغط على
-   خانة التقييم. الخانة نص عادي لا تحرير داخلها، فتصبح زرًا واضحًا
-   يفتح الجلسة نفسها كما يفتحها زر «فتح» في قائمة جلسات الطالب:
-   state.currentSession = الجلسة، والانتقال لعرض single-session.
-   معرّف الجلسة من زر الحذف في الصف نفسه (جلسات المعلم)، وتُجلب
-   الجلسة طازجة من Firestore بعينها لا بمطابقة تقريبية. */
+/* بطلب ابومعاذ (جمع بين الاثنين): في جدول «جلساتي» الجلسة غير
+   المقيمة يُعدَّل تقييمها من نفس الجدول مباشرة، والجلسة المقيمة
+   الضغط على خانة تقييمها يفتح الجلسة نفسها كما يفتحها زر «فتح»
+   في قائمة جلسات الطالب (single-session). معرّف الجلسة من زر
+   الحذف في الصف نفسه، والجلسة تُجلب طازجة بعينها لا بمطابقة.
+   حفظ التقييم من الجدول يكتب evaluation وsuccessRate فقط ولا
+   يمس التوصيات، وبعد الحفظ تصبح الخانة زر فتح كالمقيمة. */
+const TH_EVAL_LABELS = { passed: '✅ اجتاز', trained: '🔄 تدريب', need: '⚠️ يحتاج تدريب', unclear: '❌ غير واضح' };
+function thEvalOpenButton(cell, sessionId, label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.title = 'افتح الجلسة';
+  btn.setAttribute('aria-label', 'افتح الجلسة');
+  btn.style.cssText = 'background:none;border:none;padding:2px 6px;cursor:pointer;font-family:inherit;font-size:inherit;color:#0891B2;text-decoration:underline;text-underline-offset:3px;';
+  btn.onclick = async () => {
+    try {
+      const snap = await window.getDoc(window.doc(window.db, 'sessions', sessionId));
+      if (!snap.exists()) return;
+      const sess = { id: snap.id, ...snap.data() };
+      const student = [...(window.state.myStudents || []), ...(window.state.freeStudents || [])]
+        .find(s => s.id === sess.studentId);
+      if (student) window.state.currentStudent = student;
+      window.state.currentSession = sess;
+      window.state.view = 'single-session';
+      window.render();
+    } catch (e) { /* تبقى في الجدول إن تعذر الجلب */ }
+  };
+  cell.textContent = '';
+  cell.appendChild(btn);
+}
 function thEnhanceSessionsLog() {
   if (window.state?.view !== 'sessions-log') return;
   const table = document.querySelector('#app .sessions-table');
@@ -455,34 +480,42 @@ function thEnhanceSessionsLog() {
   table.querySelectorAll('tbody tr').forEach(row => {
     const cell = row.children[5]; // خانة التقييم
     if (!cell || cell.dataset.thEvalOpen) return;
-    const delBtn = row.querySelector('.delete-session-btn');
-    const sessionId = delBtn?.dataset?.id;
+    const sessionId = row.querySelector('.delete-session-btn')?.dataset?.id;
     if (!sessionId) return; // عرض جلسات معلم آخر: لا معرّف في الصف
     cell.dataset.thEvalOpen = '1';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = cell.textContent.trim();
-    btn.title = 'افتح الجلسة';
-    btn.setAttribute('aria-label', 'افتح الجلسة');
-    btn.style.cssText = 'background:none;border:none;padding:2px 6px;cursor:pointer;font-family:inherit;font-size:inherit;color:#0891B2;text-decoration:underline;text-underline-offset:3px;';
-    btn.onclick = async () => {
+    const label = cell.textContent.trim();
+    const unevaluated = label.includes('قيد التقييم') || label.includes('غير مقيم');
+    if (!unevaluated) { thEvalOpenButton(cell, sessionId, label); return; }
+    // غير مقيمة: محرر مباشر في الخانة — تقييم + نسبة + حفظ
+    const wrap = document.createElement('span');
+    wrap.style.cssText = 'display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;';
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'اختر التقييم');
+    select.style.cssText = 'font-family:inherit;font-size:13px;padding:3px;border-radius:8px;';
+    select.innerHTML = '<option value="">⏳ قيّم…</option>' +
+      Object.entries(TH_EVAL_LABELS).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+    const rate = document.createElement('input');
+    rate.type = 'number'; rate.min = '0'; rate.max = '100'; rate.placeholder = '%';
+    rate.setAttribute('aria-label', 'نسبة النجاح');
+    rate.style.cssText = 'width:52px;font-family:inherit;font-size:13px;padding:3px;border-radius:8px;';
+    const save = document.createElement('button');
+    save.type = 'button'; save.textContent = '💾';
+    save.title = 'احفظ التقييم'; save.setAttribute('aria-label', 'احفظ التقييم');
+    save.style.cssText = 'background:none;border:none;cursor:pointer;font-size:15px;padding:2px;';
+    save.onclick = async () => {
+      if (!select.value) { select.focus(); return; }
+      const successRate = Math.max(0, Math.min(100, parseInt(rate.value) || 0));
+      save.disabled = true;
       try {
-        let sess = null;
-        if (window.db && window.getDoc && window.doc) {
-          const snap = await window.getDoc(window.doc(window.db, 'sessions', sessionId));
-          if (snap.exists()) sess = { id: snap.id, ...snap.data() };
-        }
-        if (!sess) return;
-        const student = [...(window.state.myStudents || []), ...(window.state.freeStudents || [])]
-          .find(s => s.id === sess.studentId);
-        if (student) window.state.currentStudent = student;
-        window.state.currentSession = sess;
-        window.state.view = 'single-session';
-        window.render();
-      } catch (e) { /* تبقى في الجدول إن تعذر الجلب */ }
+        await window.updateDoc(window.doc(window.db, 'sessions', sessionId),
+          { evaluation: select.value, successRate });
+        if (row.children[6]) row.children[6].textContent = successRate + '%';
+        thEvalOpenButton(cell, sessionId, TH_EVAL_LABELS[select.value]);
+      } catch (e) { save.disabled = false; }
     };
+    wrap.append(select, rate, save);
     cell.textContent = '';
-    cell.appendChild(btn);
+    cell.appendChild(wrap);
   });
 }
 
