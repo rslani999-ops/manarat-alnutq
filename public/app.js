@@ -638,6 +638,8 @@ let state = {
   role: null,
   isGuest: false,          // إضافة حالة الزائر
   targetTeacherId: null,   // إضافة معرف المعلم المطلوب للمدير
+  targetTeacherAliasIds: [], // معرفات مستندات مكررة لنفس إيميل المعلم
+  schoolOversight: false,  // دخول تفاصيل الاطلاع من لوحة المدرسة نفسها
   myStudents: [],
   freeStudents: [],
   schoolName: null,
@@ -655,6 +657,36 @@ let state = {
 };
 
 let iepPrintArea = null;
+
+// مدير المدرسة حسابه معلم في الخلفية، لكن واجهته لوحة المدرسة وملفه فقط.
+// مدير المنصة مستثنى تمامًا ولو كان عنده managedSchool.
+function isSuperAdminUser() {
+  return !!(state.user && state.user.email === 'manarat.alnutq@gmail.com');
+}
+function isSchoolManagerOnly() {
+  return !!(state.user && !isSuperAdminUser() && state.role === 'teacher'
+    && typeof state.managedSchool === 'string' && state.managedSchool.trim() !== '');
+}
+// تفاصيل الاطلاع التي تفتحها لوحة المدرسة لمعلميها وطلابها؛
+// لا تُفتح برابط مباشر دون المرور بلوحة المدرسة.
+const SCHOOL_OVERSIGHT_VIEWS = ['sessions-log', 'teacher-achievement', 'speech-sessions', 'single-session', 'achievement', 'student-achievement-list', 'iep-session', 'iep-single-student', 'parent-guide'];
+function guardSchoolManagerView() {
+  if (!isSchoolManagerOnly()) return false;
+  if (state.view === 'school-dashboard' || state.view === 'student-profile') return false;
+  if (state.schoolOversight && SCHOOL_OVERSIGHT_VIEWS.includes(state.view)) return false;
+  state.view = 'school-dashboard';
+  state.schoolOversight = false;
+  showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+  return true;
+}
+// مستندات مكررة لنفس إيميل المعلم: تُعرض بطاقة واحدة، وتُجلب
+// جلساته وإنجازه وطلابه من كل معرفاته حتى لا تختفي بياناته.
+function getTargetTeacherIds() {
+  return [...new Set([state.targetTeacherId, ...(state.targetTeacherAliasIds || [])].filter(Boolean))];
+}
+function isViewingOtherTeacher() {
+  return getTargetTeacherIds().some(id => id !== state.user.uid);
+}
 let toastTimer = null;
 let diagnosticAudio = { letters: {}, words: {} };
 /* ─── [END SEC-17] ─── */
@@ -840,8 +872,9 @@ function renderTopbar(appContainer, title, sub, onBack) {
   const bar = document.createElement('div');
   bar.className = 'topbar';
   
-  const isSuperAdmin = state.user && state.user.email === 'manarat.alnutq@gmail.com';
+  const isSuperAdmin = isSuperAdminUser();
   const isSchoolAdmin = state.managedSchool && state.managedSchool.trim() !== '';
+  const managerOnly = isSchoolManagerOnly();
   const isTeacher = state.role === 'teacher';
   const isStudent = state.role === 'student';
 
@@ -864,7 +897,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
   `;
   
   bar.querySelector('#brandHome').onclick = () => { 
-    state.view = isSuperAdmin ? 'admin-dashboard' : (isTeacher || isSchoolAdmin) ? 'teacher-dashboard' : 'home'; 
+    state.view = isSuperAdmin ? 'admin-dashboard' : managerOnly ? 'school-dashboard' : isTeacher ? 'teacher-dashboard' : 'home'; 
     render(); 
   };
   
@@ -878,8 +911,8 @@ function renderTopbar(appContainer, title, sub, onBack) {
   }
   
   if (state.user) {
-    // زر لوحة المعلم (يظهر للمعلمين ومدراء المدارس، ويُخفى عن المدير العام)
-    if (!isSuperAdmin && (isTeacher || isSchoolAdmin)) {
+    // زر لوحة المعلم (للمعلم العادي فقط؛ مدير المدرسة يرى لوحة المدرسة وملفه)
+    if (!isSuperAdmin && isTeacher && !managerOnly) {
       const btnDash = document.createElement('button');
       btnDash.className = 'btn-nav';
       btnDash.textContent = 'لوحة المعلم';
@@ -920,7 +953,7 @@ function renderTopbar(appContainer, title, sub, onBack) {
       try {
         if (iepPrintArea) { iepPrintArea.remove(); iepPrintArea = null; }
         await signOut(auth);
-        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null;
+        state.user = null; state.role = null; state.managedSchool = null; state.schoolName = null; state.schoolCity = null; state.schoolOversight = false; state.targetTeacherId = null; state.targetTeacherAliasIds = [];
         state.currentStudent = null; state.myStudents = []; state.freeStudents = [];
         state.view = 'home';
         showToast('تم تسجيل الخروج بنجاح');
@@ -1055,6 +1088,7 @@ function render() {
 function _actualRender() {
   const app = document.getElementById('app');
   if (!app) return;
+  guardSchoolManagerView();
   app.innerHTML = '';
 
   try {
@@ -1593,6 +1627,12 @@ async function fetchUserData(uid) {
         await fetchTeacherStudents();
       } 
       // توجيه المعلم / مدير المدرسة
+      else if (state.role === 'teacher' && isSchoolManagerOnly()) {
+        // مدير المدرسة يفتح على لوحة المدرسة مباشرة، وحسابه يبقى معلمًا
+        // في الخلفية فإلغاء تكليفه يعيد لوحة المعلم دون فقدان شيء.
+        state.schoolOversight = false;
+        state.view = 'school-dashboard';
+      }
       else if (state.role === 'teacher') {
         state.view = 'teacher-dashboard';
         await fetchTeacherStudents();
@@ -2222,8 +2262,9 @@ function renderStudentProfile(app) {
   }
 
   const isTeacher = state.role === 'teacher' || state.role === 'admin';
-  renderTopbar(app, '👤 الملف الشخصي', isTeacher ? 'بيانات المعلم' : 'بيانات الطالب وولي الأمر', () => {
-    state.view = isTeacher ? 'teacher-dashboard' : 'student-menu';
+  const managerOnly = isSchoolManagerOnly();
+  renderTopbar(app, '👤 الملف الشخصي', managerOnly ? 'بيانات مدير المدرسة' : isTeacher ? 'بيانات المعلم' : 'بيانات الطالب وولي الأمر', () => {
+    state.view = managerOnly ? 'school-dashboard' : isTeacher ? 'teacher-dashboard' : 'student-menu';
     render();
   });
 
@@ -3581,13 +3622,20 @@ async function renderSpeechSessions(app) {
   const targetTeacherId = state.currentStudent.teacherId || 'none';
 
   let existingSessions = [];
+  let sessionsLoadError = false;
   try {
     let qS;
-    // أرشيف الطالب كاملًا لمعلمه الحالي، بما فيه جلسات معلميه السابقين
-    qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
+    if (isSchoolManagerOnly()) {
+      // مدير المدرسة: قيد المعلم لازم حتى تثبت القواعد أن الجلسات
+      // لمعلم مدرسته؛ الاستعلام بالطالب وحده ترفضه القواعد كله.
+      qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", targetTeacherId));
+    } else {
+      // أرشيف الطالب كاملًا لمعلمه الحالي، بما فيه جلسات معلميه السابقين
+      qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
+    }
     const snap = await getDocs(qS);
     snap.forEach(d => existingSessions.push({ id: d.id, ...d.data() }));
-  } catch (e) { console.error('خطأ في جلب الجلسات:', e); }
+  } catch (e) { console.error('خطأ في جلب الجلسات:', e); sessionsLoadError = true; }
 
   function getSuggestedSessionType(letter) {
     const letterSessions = existingSessions
@@ -3672,7 +3720,7 @@ async function renderSpeechSessions(app) {
     </div>
     <button class="btn btn-primary" id="createSessBtn" style="border-radius:50px;padding:10px 30px;margin-top:12px;">🚀 إنشاء الجلسة</button>
   `;
-  app.appendChild(addCard);
+  if (!isSchoolManagerOnly()) app.appendChild(addCard);
 
   const letterSelect = addCard.querySelector('#sessLetter');
   const typeSelect = addCard.querySelector('#sessType');
@@ -3761,7 +3809,9 @@ async function renderSpeechSessions(app) {
   listCard.className = 'card';
   listCard.innerHTML = '<h3>📋 الجلسات المسجلة للطالب</h3>';
   try {
-    if (existingSessions.length === 0) {
+    if (sessionsLoadError) {
+      listCard.innerHTML += '<p class="muted">تعذر تحميل الجلسات. تحقق من الاتصال وحاول مرة أخرى.</p>';
+    } else if (existingSessions.length === 0) {
       listCard.innerHTML += '<p class="muted">لا توجد جلسات سابقة.</p>';
     } else {
       existingSessions.sort((a, b) => (a.sessionNumber || 0) - (b.sessionNumber || 0));
@@ -3862,7 +3912,7 @@ async function renderSingleSession(app) {
 
     <div style="margin-top:12px;">
       <label><strong>📝 التوصيات (اختياري):</strong></label>
-      ${state.role === 'teacher' || state.role === 'admin' ?
+      ${(state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly() ?
         `<textarea id="recommendationsInput" rows="2" style="width:100%;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);font-family:'Tajawal';font-size:14px;margin-top:4px;">${recommendations}</textarea>` :
         `<div style="background:#f9f9f9;padding:8px 12px;border-radius:12px;margin-top:4px;">${recommendations || 'لا توجد توصيات'}</div>`
       }
@@ -3874,7 +3924,7 @@ async function renderSingleSession(app) {
       <div><strong>🧑‍🏫 مدرب النطق:</strong> ${teacherName}</div>
     </div>
 
-    ${state.role === 'teacher' || state.role === 'admin' ? `
+    ${(state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly() ? `
       <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
         <button class="btn-eval" data-value="passed" style="background:#E8F5E9;color:#2E7D32;border:2px solid #2E7D32;border-radius:50px;padding:8px 20px;font-weight:bold;cursor:pointer;${currentEval === 'passed' ? 'box-shadow:0 0 0 3px #2E7D32;' : ''}">✅ اجتاز</button>
         <button class="btn-eval" data-value="trained" style="background:#E3F2FD;color:#0288D1;border:2px solid #0288D1;border-radius:50px;padding:8px 20px;font-weight:bold;cursor:pointer;${currentEval === 'trained' ? 'box-shadow:0 0 0 3px #0288D1;' : ''}">🔄 اجتاز بعد تدريب</button>
@@ -3894,11 +3944,11 @@ async function renderSingleSession(app) {
         <button class="btn btn-danger btn-sm" id="deleteSessBtn" style="border-radius:50px;padding:8px 24px;">🗑️ حذف الجلسة</button>
         <button class="btn btn-success btn-sm" id="sendToParentBtn" style="border-radius:50px;padding:8px 24px;">📤 إرسال لولي الأمر</button>
       </div>
-    ` : `<div style="margin-top:12px;background:#F0F7FF;padding:12px;border-radius:16px;font-size:14px;color:#0288D1;">💡 التقييم متاح للمعلم فقط.</div>`}
+    ` : `<div style="margin-top:12px;background:#F0F7FF;padding:12px;border-radius:16px;font-size:14px;color:#0288D1;">💡 ${isSchoolManagerOnly() ? 'أنت تطلع على الجلسة للمتابعة فقط، والتقييم لمعلم الطالب.' : 'التقييم متاح للمعلم فقط.'}</div>`}
   `;
   app.appendChild(infoCard);
 
-  if (state.role === 'teacher' || state.role === 'admin') {
+  if ((state.role === 'teacher' || state.role === 'admin') && !isSchoolManagerOnly()) {
     const sendToParentBtn = infoCard.querySelector('#sendToParentBtn');
     if (sendToParentBtn) {
       sendToParentBtn.onclick = () => {
@@ -4004,7 +4054,8 @@ async function renderSingleSession(app) {
   };
   const beforeSaved = savedRecordingHtml(sess.beforeRecording);
   const afterSaved = savedRecordingHtml(sess.afterRecording);
-  const recordSection = `
+  // مدير المدرسة يطلع فقط: لا قسم تسجيل في جلسته
+  const recordSection = isSchoolManagerOnly() ? '' : `
     <div style="margin:16px 0;">
       <div id="beforeSection" style="background:#FFF3E0;border:2px solid #FF9800;border-radius:16px;padding:14px;margin-bottom:12px;display:block;">
         <h4 style="margin:0 0 8px 0;color:#E65100;">🔴 تسجيل قبل التدريب</h4>
@@ -4280,7 +4331,7 @@ async function renderSessionsLog(app) {
 
   // تحديد المعلم المستهدف (إما أنا، أو معلم أتصفحه كمدير)
   const targetTeacherId = state.targetTeacherId || state.user.uid;
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
   const titleName = isViewingOther ? (state.targetTeacherName || 'المعلم') : 'جلساتي';
   
   const backTarget = (state.role === 'admin' || state.user.email === 'manarat.alnutq@gmail.com') 
@@ -4289,6 +4340,7 @@ async function renderSessionsLog(app) {
 
   renderTopbar(app, `📊 سجل الجلسات`, isViewingOther ? `عرض جلسات: ${titleName}` : 'جلساتك المسجلة', () => {
     state.targetTeacherId = null;
+    state.targetTeacherAliasIds = [];
     state.targetTeacherName = null;
     state.view = backTarget;
     render();
@@ -4323,10 +4375,12 @@ async function renderSessionsLog(app) {
   }
 
   try {
-    const q = query(collection(db, "sessions"), where("teacherId", "==", targetTeacherId));
-    const snap = await getDocs(q);
-    const allSessions = [];
-    snap.forEach(d => allSessions.push({ id: d.id, ...d.data() }));
+    const sessionById = new Map();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snap = await getDocs(query(collection(db, "sessions"), where("teacherId", "==", tid)));
+      snap.forEach(d => { if (!sessionById.has(d.id)) sessionById.set(d.id, { id: d.id, ...d.data() }); });
+    }
+    const allSessions = [...sessionById.values()];
 
     allSessions.sort((a, b) => {
       const dateA = new Date(a.date || 0);
@@ -4458,7 +4512,7 @@ function printSessionsLog() {
 
 /* ─── [SEC-45] قائمة IEP — IEP Session List (v2: دعم تصفح المعلمين) ─── */
 async function renderIEPSession(app) {
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
   
   // تحديد زر الرجوع بناءً على من قام بفتح الصفحة
   const backTarget = isViewingOther 
@@ -4469,8 +4523,11 @@ async function renderIEPSession(app) {
 
   renderTopbar(app, '📋 الخطط الفردية (IEP)', isViewingOther ? 'عرض خطط طلاب المعلم' : 'اختر طالباً لعرض خطته', () => {
     state.view = backTarget;
-    state.targetTeacherId = null;
-    state.targetTeacherName = null;
+    if (!isSchoolManagerOnly()) {
+      state.targetTeacherId = null;
+      state.targetTeacherAliasIds = [];
+      state.targetTeacherName = null;
+    }
     render();
   });
 
@@ -4485,19 +4542,22 @@ async function renderIEPSession(app) {
   try {
     if (state.targetTeacherId) {
       // جلب طلاب المعلم المستهدف
-      const q = query(
-        collection(db, "users"), 
-        where("teacherId", "==", state.targetTeacherId), 
-        where("role", "==", "student")
-      );
-      const snap = await getDocs(q);
-      snap.forEach(d => studentsToShow.push({ id: d.id, ...d.data() }));
+      const stuById = new Map();
+      for (const tid of getTargetTeacherIds()) {
+        const snap = await getDocs(query(
+          collection(db, "users"),
+          where("teacherId", "==", tid),
+          where("role", "==", "student")
+        ));
+        snap.forEach(d => { if (!stuById.has(d.id)) stuById.set(d.id, { id: d.id, ...d.data() }); });
+      }
+      studentsToShow = [...stuById.values()];
     } else {
       // جلب طلابي (إذا كان المستخدم معلماً)
       studentsToShow = state.myStudents;
     }
   } catch(e) {
-    listContainer.innerHTML = `<p class="muted" style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p>`;
+    console.error('تعذر جلب طلاب الخطط:', e); listContainer.innerHTML = '<p class="muted">⚠️ تعذر تحميل الخطط الفردية. تحقق من الاتصال وحاول مرة أخرى.</p>';
     return;
   }
 
@@ -4571,9 +4631,9 @@ async function renderIEPSingleStudent(app) {
         <div style="font-size:60px; margin-bottom:15px;">⚠️</div>
         <h3 style="color:var(--coral);">لا توجد خطة فردية لهذا الطالب</h3>
         <p class="muted">يجب إجراء التشخيص أولاً لإنشاء الخطة الفردية</p>
-        <button class="btn btn-primary" id="goToDiagBtn" style="border-radius:50px; padding:10px 30px; margin-top:10px;">
+        ${isSchoolManagerOnly() ? '<p class="muted">أنت تطلع على الخطة للمتابعة فقط، والتشخيص لمعلم الطالب.</p>' : `<button class="btn btn-primary" id="goToDiagBtn" style="border-radius:50px; padding:10px 30px; margin-top:10px;">
           🔍 اذهب للتشخيص
-        </button>
+        </button>`}
       `;
       app.appendChild(emptyCard);
 
@@ -4849,7 +4909,7 @@ function renderGames(app) {
 /* ─── [SEC-50] توجيهات أولياء الأمور — Parent Guide ─── */
 function renderParentGuide(app) {
   renderTopbar(app, '👨‍👩‍👧 توجيهات أولياء الأمور', 'دليل شامل لتدريب النطق في المنزل', () => {
-    state.view = 'home';
+    state.view = isSchoolManagerOnly() ? 'teacher-achievement' : 'home';
     render();
   });
 
@@ -5310,22 +5370,43 @@ function printWeeklyPlan() {
 /* ─── [END SEC-51] ─── */
 /* ─── [SEC-52] قائمة ملفات إنجاز الطلاب — Achievement List ─── */
 async function renderStudentAchievementList(app) {
+  const oversight = isSchoolManagerOnly();
   renderTopbar(app, '🏆 ملفات إنجاز الطلاب', 'اختر طالباً لعرض ملف إنجازه', () => {
-    state.view = 'teacher-dashboard';
+    state.view = oversight ? (state.targetTeacherId ? 'teacher-achievement' : 'school-dashboard') : 'teacher-dashboard';
     render();
   });
   const card = document.createElement('div');
   card.className = 'card';
   card.innerHTML = '<h3>👥 الطلاب</h3>';
   app.appendChild(card);
-  if (!state.myStudents.length) {
+  let studentsToShow = state.myStudents;
+  if (oversight) {
+    // مدير المدرسة: طلاب المعلم المستهدف فقط، باستعلام مقيد بمعلمهم
+    // حتى تثبت القواعد الإذن، وللاطلاع فقط دون أي تعديل.
+    studentsToShow = [];
+    try {
+      const stuById = new Map();
+      for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : ['none'])) {
+        const snap = await getDocs(query(collection(db, "users"),
+          where("teacherId", "==", tid),
+          where("role", "==", "student")));
+        snap.forEach(d => { if (!stuById.has(d.id)) stuById.set(d.id, { id: d.id, ...d.data() }); });
+      }
+      studentsToShow = [...stuById.values()];
+    } catch (e) {
+      console.error('تعذر جلب طلاب المعلم:', e);
+      card.innerHTML += '<p class="muted">⚠️ تعذر تحميل ملفات إنجاز الطلاب. تحقق من الاتصال وحاول مرة أخرى.</p>';
+      return;
+    }
+  }
+  if (!studentsToShow.length) {
     card.innerHTML += '<p class="muted">لا يوجد طلاب مضافون.</p>';
     return;
   }
   const list = document.createElement('div');
   list.className = 'iep-student-list';
   card.appendChild(list);
-  state.myStudents.forEach(st => {
+  studentsToShow.forEach(st => {
     const item = document.createElement('div');
     item.className = 'iep-student-item';
     item.innerHTML = `
@@ -5334,6 +5415,7 @@ async function renderStudentAchievementList(app) {
     `;
     item.onclick = () => {
       state.currentStudent = st;
+      if (oversight) state.schoolOversight = true;
       state.view = 'achievement';
       render();
     };
@@ -5377,7 +5459,12 @@ async function renderTeacherAchievement(app) {
   }
   
   const targetTeacherId = state.targetTeacherId || state.user.uid;
-  const isViewingOther = state.targetTeacherId && state.targetTeacherId !== state.user.uid;
+  const isViewingOther = isViewingOtherTeacher();
+  if (isSchoolManagerOnly() && !isViewingOther) {
+    showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+    state.view = 'school-dashboard';
+    return render();
+  }
   
   const backTarget = (state.role === 'admin' || state.user.email === 'manarat.alnutq@gmail.com') 
     ? 'admin-dashboard' 
@@ -5385,6 +5472,7 @@ async function renderTeacherAchievement(app) {
 
   renderTopbar(app, '📁 ملف إنجاز المعلم', isViewingOther ? `عرض إنجاز المعلم` : 'المعايير والأدلة والشواهد', () => {
     state.targetTeacherId = null;
+    state.targetTeacherAliasIds = [];
     state.targetTeacherName = null;
     state.view = backTarget;
     render();
@@ -5392,8 +5480,13 @@ async function renderTeacherAchievement(app) {
 
   let teacherData = {};
   try {
-    const teacherDoc = await getDoc(doc(db, "users", targetTeacherId));
-    if (teacherDoc.exists()) teacherData = teacherDoc.data();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const teacherDoc = await getDoc(doc(db, "users", tid));
+      if (teacherDoc.exists()) {
+        const data = teacherDoc.data();
+        for (const k of Object.keys(data)) if (!teacherData[k]) teacherData[k] = data[k];
+      }
+    }
   } catch (e) { console.error('خطأ في جلب بيانات المعلم:', e); }
   
   const teacherName = teacherData.fullName || teacherData.email || (isViewingOther ? state.targetTeacherName : 'المعلم');
@@ -5402,28 +5495,37 @@ async function renderTeacherAchievement(app) {
 
   let existingFiles = {};
   try {
-    const filesQuery = query(collection(db, "teacher_files"), where("teacherId", "==", targetTeacherId));
-    const filesSnap = await getDocs(filesQuery);
-    filesSnap.forEach(d => {
-      const data = d.data();
-      const standardId = data.standardId;
-      if (!existingFiles[standardId]) existingFiles[standardId] = [];
-      existingFiles[standardId].push({ id: d.id, ...data });
-    });
+    const fileIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const filesSnap = await getDocs(query(collection(db, "teacher_files"), where("teacherId", "==", tid)));
+      filesSnap.forEach(d => {
+        if (fileIds.has(d.id)) return;
+        fileIds.add(d.id);
+        const data = d.data();
+        const standardId = data.standardId;
+        if (!existingFiles[standardId]) existingFiles[standardId] = [];
+        existingFiles[standardId].push({ id: d.id, ...data });
+      });
+    }
   } catch (e) { console.warn('تعذر جلب المرفقات:', e); }
 
   let teacherSessions = [];
   try {
-    const qS = query(collection(db, "sessions"), where("teacherId", "==", targetTeacherId));
-    const snapS = await getDocs(qS);
-    snapS.forEach(d => teacherSessions.push({id: d.id, ...d.data()}));
+    const sessIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snapS = await getDocs(query(collection(db, "sessions"), where("teacherId", "==", tid)));
+      snapS.forEach(d => { if (!sessIds.has(d.id)) { sessIds.add(d.id); teacherSessions.push({id: d.id, ...d.data()}); } });
+    }
   } catch (e) { console.warn(e); }
 
   let studentCount = 0;
   try {
-    const qSt = query(collection(db, "users"), where("teacherId", "==", targetTeacherId), where("role", "==", "student"));
-    const snapSt = await getDocs(qSt);
-    studentCount = snapSt.size;
+    const stuIds = new Set();
+    for (const tid of (getTargetTeacherIds().length ? getTargetTeacherIds() : [targetTeacherId])) {
+      const snapSt = await getDocs(query(collection(db, "users"), where("teacherId", "==", tid), where("role", "==", "student")));
+      snapSt.forEach(d => stuIds.add(d.id));
+    }
+    studentCount = stuIds.size;
   } catch (e) { console.warn(e); }
 
   const totalSessions = teacherSessions.length;
@@ -5559,12 +5661,26 @@ async function renderTeacherAchievement(app) {
       
       <div id="filesList_${standard.id}" style="margin-top:10px;">
         ${(existingFiles[standard.id] || []).map(file => {
-          const fileUrl = file.url || file.fileUrl || '';
+          const rawUrl = file.url || file.fileUrl || '';
+          const fileUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl.replace(/"/g, '%22') : '';
+          const fileName = String(file.name || 'شاهد مرفق').replace(/</g, '&lt;');
+          const fType = String(file.type || '');
+          const isImage = fType.startsWith('image/') || /\.(jpeg|jpg|gif|png|webp)(\?|$)/i.test(fileUrl);
+          const isVideo = fType.startsWith('video/') || /\.(mp4|webm|mov)(\?|$)/i.test(fileUrl);
+          const isAudio = fType.startsWith('audio/') || /\.(mp3|wav|ogg|m4a)(\?|$)/i.test(fileUrl);
+          const preview = !fileUrl ? '<span style="font-size:12px;color:#94A3B8;">رابط الشاهد غير متاح</span>'
+            : isImage ? `<a href="${fileUrl}" target="_blank" rel="noopener noreferrer"><img src="${fileUrl}" alt="${fileName}" loading="lazy" style="max-width:220px;max-height:160px;object-fit:cover;border-radius:8px;border:1px solid #CBD5E1;display:block;" /></a>`
+            : isVideo ? `<video src="${fileUrl}" controls preload="metadata" style="max-width:320px;width:100%;border-radius:8px;display:block;"></video>`
+            : isAudio ? `<audio src="${fileUrl}" controls preload="metadata" style="max-width:320px;width:100%;display:block;"></audio>`
+            : '';
           return `
-            <div style="display:flex; gap:8px; align-items:center; margin-bottom:6px; background:#F8FAFC; padding:6px 12px; border-radius:8px;">
-              <span style="font-size:13px;">📄 ${file.name || 'ملف Google Drive'}</span>
-              <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#2563EB;font-weight:bold;margin-right:auto;">معاينة 🔗</a>
-              ${!isViewingOther && state.role !== 'admin' ? `<button class="btn btn-danger btn-sm delete-link-btn" data-id="${file.id}" style="padding:2px 8px; font-size:11px; border:none; border-radius:4px; cursor:pointer;">حذف</button>` : ''}
+            <div style="margin-bottom:8px; background:#F8FAFC; padding:8px 12px; border-radius:8px;">
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span style="font-size:13px;">📄 ${fileName}</span>
+                ${fileUrl ? `<a href="${fileUrl}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#2563EB;font-weight:bold;margin-right:auto;">فتح الشاهد 🔗</a>` : ''}
+                ${!isViewingOther && state.role !== 'admin' ? `<button class="btn btn-danger btn-sm delete-link-btn" data-id="${file.id}" style="padding:2px 8px; font-size:11px; border:none; border-radius:4px; cursor:pointer;">حذف</button>` : ''}
+              </div>
+              ${preview ? `<div style="margin-top:8px;">${preview}</div>` : ''}
             </div>
           `;
         }).join('')}
@@ -5616,10 +5732,16 @@ async function renderTeacherAchievement(app) {
     }
   });  app.querySelectorAll('.view-evidence-btn').forEach(btn => {
     btn.onclick = () => {
-      const targetView = btn.dataset.view;
+      let targetView = btn.dataset.view;
       const teacherId = btn.dataset.teacherId;
       if (targetView) {
         if (teacherId) state.targetTeacherId = teacherId;
+        if (isSchoolManagerOnly()) {
+          // شواهد النشاط التفاعلي تُعرض للمدير بسجل جلسات المعلم الموثق،
+          // وبقية الشواهد تفتح صفحات اطلاع فقط من داخل لوحة المدرسة.
+          if (['weekly-plan', 'letter-training', 'games'].includes(targetView)) targetView = 'sessions-log';
+          state.schoolOversight = true;
+        }
         state.view = targetView;
         render();
       }
@@ -5827,9 +5949,14 @@ async function generateEvidenceReport(teacherName) {
 
 /* ─── [SEC-57] ملف الإنجاز الرقمي للطالب — Student Achievement (v3: دعم الإدارة) ─── */
 async function renderAchievement(app) {
+  if (isSchoolManagerOnly() && state.currentStudent && state.currentStudent.teacherId === state.user.uid) {
+    showToast('حسابك مكلّف بإدارة المدرسة، فتظهر لك لوحة المدرسة وملفك الشخصي فقط.');
+    state.view = 'school-dashboard';
+    return render();
+  }
   if (!state.currentStudent) {
     showToast('⚠️ اختر طالباً أولاً أو تأكد من صحة الرابط');
-    state.view = (state.role === 'admin' || state.managedSchool) ? 'admin-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'home');
+    state.view = state.role === 'admin' ? 'admin-dashboard' : (isSchoolManagerOnly() ? 'school-dashboard' : (state.role === 'teacher' ? 'teacher-dashboard' : 'home'));
     return render();
   }
 
@@ -5853,7 +5980,14 @@ async function renderAchievement(app) {
     const trainedLetters = ALL_LETTERS.filter(l => diag[l] && diag[l].status === 'trained');
 
     // ✅ دعم الإدارة: جلب كل الجلسات للطالب (بدون فلترة المعلم)
-    const sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
+    let sessionsQuery;
+    if (isSchoolManagerOnly()) {
+      // قيد المعلم لازم لإثبات الإذن في القواعد لمدير المدرسة
+      sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.currentStudent.teacherId || 'none'));
+    } else {
+      // أرشيف الطالب كاملًا لمعلمه الحالي، بما فيه جلسات معلميه السابقين
+      sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
+    }
     
     const sessionsSnap = await getDocs(sessionsQuery);
     const sessions = [];
@@ -5953,7 +6087,8 @@ async function renderAchievement(app) {
   } catch (e) {
     const errorCard = document.createElement('div');
     errorCard.className = 'card';
-    errorCard.innerHTML = `<p class="muted">⚠️ خطأ في تحميل ملف الإنجاز: ${e.message}</p>`;
+    console.error('خطأ في تحميل ملف الإنجاز:', e);
+    errorCard.innerHTML = `<p class="muted">⚠️ تعذر تحميل ملف الإنجاز. تحقق من الاتصال وحاول مرة أخرى.</p>`;
     app.appendChild(errorCard);
   }
 }
@@ -6296,8 +6431,8 @@ async function renderAdminDashboard(app) {
     };
   });
 
-  listContainer.querySelectorAll('.view-teacher-sessions').forEach(btn => { btn.onclick = () => { state.view = 'sessions-log'; state.targetTeacherId = btn.dataset.id; render(); }; });
-  listContainer.querySelectorAll('.view-teacher-achv').forEach(btn => { btn.onclick = () => { state.view = 'teacher-achievement'; state.targetTeacherId = btn.dataset.id; render(); }; });
+  listContainer.querySelectorAll('.view-teacher-sessions').forEach(btn => { btn.onclick = () => { state.view = 'sessions-log'; state.targetTeacherId = btn.dataset.id; state.targetTeacherAliasIds = []; render(); }; });
+  listContainer.querySelectorAll('.view-teacher-achv').forEach(btn => { btn.onclick = () => { state.view = 'teacher-achievement'; state.targetTeacherId = btn.dataset.id; state.targetTeacherAliasIds = []; render(); }; });
   listContainer.querySelectorAll('.view-sess-btn').forEach(btn => { btn.onclick = () => { state.currentStudent = allUsers.find(u => u.id === btn.dataset.id); state.view = 'speech-sessions'; render(); }; });
   listContainer.querySelectorAll('.view-achv-btn').forEach(btn => { btn.onclick = () => { state.currentStudent = allUsers.find(u => u.id === btn.dataset.id); state.view = 'achievement'; render(); }; });
 
@@ -6394,9 +6529,40 @@ async function renderSchoolDashboard(app) {
     // في مدينة أخرى إن عُرفت مدينته ومدينة المدير، دون تغيير الاستعلام
     // ولا قواعد Firestore. غياب المدينة عند طرف قديم لا يُقصي صاحبه.
     const managerCity = (byId.get(state.user.uid) || {}).schoolCity || state.schoolCity || '';
-    schoolTeachers = [...byId.values()].filter(u =>
+    const rawSchoolTeachers = [...byId.values()].filter(u =>
       (u.role === 'teacher' || u.id === state.user.uid) &&
       (u.id === state.user.uid || sameSchool(u.schoolName, u.schoolCity, state.managedSchool, managerCity)));
+    // بريد المعلم يظهر لمدير مدرسته (قرار ابومعاذ): يُقرأ من المستند
+    // الخاص للمعلم وحده قبل دمج المكرر، لأن البريد لم يعد في المستند
+    // العام بعد إغلاق الخصوصية، والدمج يعتمد عليه. بريد الطالب/ولي
+    // الأمر يبقى محميًا لا يُقرأ هنا.
+    for (const u of rawSchoolTeachers) {
+      if (!u.email) {
+        try {
+          const cSnap = await getDoc(doc(db, "users", u.id, "private", "contact"));
+          if (cSnap.exists()) u.email = cSnap.data().email || '';
+        } catch (e) { /* القواعد قد ترفض؛ يبقى الاسم ظاهرًا دون دمج */ }
+      }
+    }
+    // مستندات مكررة لنفس الإيميل بمعرفات مختلفة تظهر معلمًا واحدًا،
+    // مع تفضيل حساب المدير الحالي نفسه، وحفظ بقية المعرفات لجلب
+    // طلابها وجلساتها وإنجازها دون حذف أي بيانات.
+    const teacherByEmail = new Map();
+    for (const u of rawSchoolTeachers) {
+      const emailKey = typeof u.email === 'string' ? u.email.trim().toLowerCase() : '';
+      const key = emailKey ? 'email:' + emailKey : 'id:' + u.id;
+      const existing = teacherByEmail.get(key);
+      if (!existing) {
+        teacherByEmail.set(key, { ...u, aliasIds: [u.id] });
+      } else {
+        existing.aliasIds.push(u.id);
+        if (u.id === state.user.uid && existing.id !== state.user.uid) {
+          const aliasIds = existing.aliasIds;
+          Object.assign(existing, u, { aliasIds });
+        }
+      }
+    }
+    schoolTeachers = [...teacherByEmail.values()];
 
     const studentById = new Map();
     const addStudent = d => { if (!studentById.has(d.id)) studentById.set(d.id, { id: d.id, ...d.data() }); };
@@ -6411,22 +6577,14 @@ async function renderSchoolDashboard(app) {
     // طلاب كل معلم بمعلمه: الطالب القديم بلا مدرسة على حسابه يظهر
     // ما دام مرتبطًا بمعلم من مدرسة المدير.
     for (const t of schoolTeachers) {
-      const stuSnap = await safeDocs(query(collection(db, "users"),
-        where("role", "==", "student"), where("teacherId", "==", t.id)));
-      if (stuSnap) stuSnap.forEach(addStudent);
-    }
-    // بريد المعلم يظهر لمدير مدرسته (قرار ابومعاذ): يُقرأ من المستند
-    // الخاص للمعلم وحده، وبريد الطالب/ولي الأمر يبقى محميًا لا يُقرأ هنا.
-    for (const t of schoolTeachers) {
-      if (!t.email) {
-        try {
-          const cSnap = await getDoc(doc(db, "users", t.id, "private", "contact"));
-          if (cSnap.exists()) t.email = cSnap.data().email || '';
-        } catch (e) { /* القواعد قبل النشر قد ترفض؛ يبقى الاسم ظاهرًا */ }
+      for (const tid of (t.aliasIds || [t.id])) {
+        const stuSnap = await safeDocs(query(collection(db, "users"),
+          where("role", "==", "student"), where("teacherId", "==", tid)));
+        if (stuSnap) stuSnap.forEach(addStudent);
       }
     }
     schoolStudents = [...studentById.values()].filter(st =>
-      schoolTeachers.some(t => t.id === st.teacherId) ||
+      schoolTeachers.some(t => (t.aliasIds || [t.id]).includes(st.teacherId)) ||
       sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
   } catch (e) {
     app.innerHTML = `<div class="card"><p style="color:red;">⚠️ خطأ في جلب البيانات: ${e.message}</p></div>`;
@@ -6447,8 +6605,8 @@ async function renderSchoolDashboard(app) {
             ${t.email ? `<div style="font-size:12px; color:#64748B;" dir="ltr">📧 ${t.email}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
-            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>
+            ${(t.id === state.user.uid && !(t.aliasIds || []).some(id => id !== state.user.uid)) ? '' : `<button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-alias-ids="${(t.aliasIds || [t.id]).join(',')}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
+            <button class="btn btn-sm btn-success view-teacher-achv" data-id="${t.id}" data-alias-ids="${(t.aliasIds || [t.id]).join(',')}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
             <span class="badge" style="background:${t.id === state.user.uid ? '#10B981' : '#DBEAFE'}; color:${t.id === state.user.uid ? 'white' : '#1E40AF'}; display:flex; align-items:center;">
               ${t.id === state.user.uid ? '👑 مدير المدرسة' : '👨‍🏫 معلم'}
             </span>
@@ -6466,7 +6624,7 @@ async function renderSchoolDashboard(app) {
     <div style="margin-top:10px;" id="schoolStudentsList">
       ${schoolStudents.length === 0 ? '<p class="muted">لا يوجد طلاب مسجلون تحت إشراف معلمي هذه المدرسة.</p>' : ''}
       ${schoolStudents.map(s => {
-        const teacher = schoolTeachers.find(t => t.id === s.teacherId);
+        const teacher = schoolTeachers.find(t => (t.aliasIds || [t.id]).includes(s.teacherId));
         const teacherName = teacher ? teacher.fullName : 'غير معروف';
         
         return `
@@ -6477,8 +6635,8 @@ async function renderSchoolDashboard(app) {
             ${s.schoolName ? `<div style="font-size:11px; color:#0F766E;">🏫 ${s.schoolName}${s.schoolCity ? ' — ' + s.schoolCity : ''}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
-            <button class="btn btn-sm btn-success view-schol-stu-achv" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>
+            ${s.teacherId === state.user.uid ? '' : `<button class="btn btn-sm btn-primary view-schol-stu-sess" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
+            <button class="btn btn-sm btn-success view-schol-stu-achv" data-id="${s.id}" style="border-radius:50px; padding:4px 12px;">🏆 إنجازه</button>`}
           </div>
         </div>
       `}).join('')}
@@ -6490,7 +6648,9 @@ async function renderSchoolDashboard(app) {
   card.querySelectorAll('.view-teacher-sessions').forEach(btn => {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
+      state.targetTeacherAliasIds = (btn.dataset.aliasIds || btn.dataset.id).split(',').filter(Boolean);
       state.targetTeacherName = btn.dataset.name;
+      state.schoolOversight = true;
       state.view = 'sessions-log';
       render();
     };
@@ -6499,7 +6659,9 @@ async function renderSchoolDashboard(app) {
   card.querySelectorAll('.view-teacher-achv').forEach(btn => {
     btn.onclick = () => {
       state.targetTeacherId = btn.dataset.id;
+      state.targetTeacherAliasIds = (btn.dataset.aliasIds || btn.dataset.id).split(',').filter(Boolean);
       state.targetTeacherName = btn.dataset.name;
+      state.schoolOversight = true;
       state.view = 'teacher-achievement';
       render();
     };
@@ -6509,6 +6671,7 @@ async function renderSchoolDashboard(app) {
   stuCard.querySelectorAll('.view-schol-stu-sess').forEach(btn => { 
     btn.onclick = () => { 
       state.currentStudent = schoolStudents.find(u => u.id === btn.dataset.id); 
+      state.schoolOversight = true;
       state.view = 'speech-sessions'; 
       render(); 
     }; 
@@ -6517,6 +6680,7 @@ async function renderSchoolDashboard(app) {
   stuCard.querySelectorAll('.view-schol-stu-achv').forEach(btn => { 
     btn.onclick = () => { 
       state.currentStudent = schoolStudents.find(u => u.id === btn.dataset.id); 
+      state.schoolOversight = true;
       state.view = 'achievement'; 
       render(); 
     }; 
