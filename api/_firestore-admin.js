@@ -1,38 +1,70 @@
-/* قراءة خادمية آمنة من Firestore بحساب خدمة Firebase (مجاني ضمن حصة Spark).
-   يحتاج متغير بيئة في Vercel: FIREBASE_SERVICE_ACCOUNT_JSON = محتوى ملف JSON
-   لحساب الخدمة كاملًا في سطر واحد. لا يُرسل المفتاح في المحادثة أبدًا؛
-   يلصقه ابومعاذ بنفسه في إعدادات Vercel. بدون المتغير ترجع الدالة null
-   فيستخدم المستدعي القراءة الانتقالية بتوكن المستخدم (تُحذف بعد تفعيل المفتاح). */
-import { SignJWT, importPKCS8 } from 'jose';
+/* قراءة خادمية آمنة من Firestore دون أي سر محفوظ:
+   Workload Identity Federation بين Vercel OIDC وGoogle Cloud.
+   توكن OIDC قصير العمر من ترويسة x-vercel-oidc-token يُبدَّل عند
+   Google STS، ثم يُنتحل حساب خدمة مخصص عبر generateAccessToken
+   للحصول على توكن وصول قصير العمر لقراءة Firestore REST.
+   متغيرات بيئة غير سرية في Vercel (Production + Preview):
+   GCP_PROJECT_NUMBER, GCP_WORKLOAD_IDENTITY_POOL_ID,
+   GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID, GCP_SERVICE_ACCOUNT_EMAIL.
+   بدونها أو بدون توكن OIDC ترجع الدالة null فيستخدم المستدعي
+   القراءة الانتقالية بتوكن المستخدم (تُحذف بعد إثبات WIF والترحيل). */
 
 let cachedToken = null, cachedExp = 0;
 
-export async function adminAccessToken() {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw) return null;
+export async function adminAccessToken(oidcToken) {
+  const projectNumber = process.env.GCP_PROJECT_NUMBER;
+  const poolId = process.env.GCP_WORKLOAD_IDENTITY_POOL_ID;
+  const providerId = process.env.GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID;
+  const serviceAccount = process.env.GCP_SERVICE_ACCOUNT_EMAIL;
+  const subjectToken = oidcToken || process.env.VERCEL_OIDC_TOKEN || '';
+  if (!projectNumber || !poolId || !providerId || !serviceAccount || !subjectToken) return null;
   if (cachedToken && Date.now() < cachedExp - 60000) return cachedToken;
-  const sa = JSON.parse(raw);
-  const key = await importPKCS8(sa.private_key, 'RS256');
-  const now = Math.floor(Date.now() / 1000);
-  const assertion = await new SignJWT({
-    scope: 'https://www.googleapis.com/auth/datastore'
-  }).setProtectedHeader({ alg: 'RS256' })
-    .setIssuer(sa.client_email).setSubject(sa.client_email)
-    .setAudience('https://oauth2.googleapis.com/token')
-    .setIssuedAt(now).setExpirationTime(now + 3600).sign(key);
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion })
+
+  const audience = '//iam.googleapis.com/projects/' + projectNumber +
+    '/locations/global/workloadIdentityPools/' + poolId +
+    '/providers/' + providerId;
+
+  // 1) تبديل توكن Vercel OIDC عند Google STS
+  const stsRes = await fetch('https://sts.googleapis.com/v1/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      audience,
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+      requested_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      subject_token: subjectToken,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:jwt'
+    })
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) throw new Error('تعذر الحصول على توكن حساب الخدمة');
-  cachedToken = data.access_token;
-  cachedExp = Date.now() + (data.expires_in || 3600) * 1000;
+  const sts = await stsRes.json().catch(() => ({}));
+  if (!stsRes.ok || !sts.access_token) throw new Error('WIF STS exchange ' + stsRes.status);
+
+  // 2) انتحال حساب الخدمة المخصص لتوكن وصول قصير العمر
+  const iamRes = await fetch(
+    'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' +
+      encodeURIComponent(serviceAccount) + ':generateAccessToken',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + sts.access_token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        scope: ['https://www.googleapis.com/auth/datastore'],
+        lifetime: '3600s'
+      })
+    });
+  const iam = await iamRes.json().catch(() => ({}));
+  if (!iamRes.ok || !iam.accessToken) throw new Error('WIF generateAccessToken ' + iamRes.status);
+
+  cachedToken = iam.accessToken;
+  cachedExp = iam.expireTime ? Date.parse(iam.expireTime) : Date.now() + 3600000;
   return cachedToken;
 }
 
-export async function adminGetDoc(path) {
-  const token = await adminAccessToken();
+export async function adminGetDoc(path, oidcToken) {
+  const token = await adminAccessToken(oidcToken);
   if (!token) return null;
   const res = await fetch(
     'https://firestore.googleapis.com/v1/projects/manarat-alnutq/databases/(default)/documents/' + path,
