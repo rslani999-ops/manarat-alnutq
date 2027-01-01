@@ -1,10 +1,14 @@
-/* ترتيب الصفحة الرئيسية للمعلم — معاينة
-   يعيد ترتيب بطاقات لوحة المعلم فقط، دون حذف أي وظيفة:
-   رسائل أولياء الأمور، طلابي، المتاحون، المتابعة السريعة،
-   الإجراءات السريعة، الاقتراحات الذكية (مطوية).
-   ويضيف بحثًا في قائمة الطلاب، ويطوي ما لا يلزم يوميًا
-   في صف الطالب (الفئة العمرية، تحليل AI، خطة مخصصة، إزالة)
-   خلف زر «المزيد». كل شيء قابل للعكس بحذف هذا الملف وسطر تحميله. */
+/* ترتيب الصفحة الرئيسية للمعلم — معاينة (اقتراحات 1، 2، 5، 6، 8)
+   يعيد ترتيب بطاقات لوحة المعلم دون حذف أي وظيفة:
+   «يومك» (الملخص + المتابعة السريعة مدموجين بلا أرقام مكررة)،
+   رسائل أولياء الأمور، طلابي، المتاحون، الإجراءات السريعة،
+   الاقتراحات الذكية (مطوية).
+   ويضيف بحثًا في الطلاب، ومعلومة سريعة في صف كل طالب (آخر جلسة
+   معك، الحرف التالي المقترح، حالة تقييم الواجب)، وشارة بعدد
+   المتاحين، وينقل «إدارة الموافقات» من الإجراءات السريعة إلى
+   ملف المعلم (لا حذف؛ سجل موافقات أولياء الأمور باقٍ ويعمل).
+   ويطوي ما لا يلزم يوميًا في صف الطالب خلف «المزيد».
+   كل شيء قابل للعكس بحذف هذا الملف وسطر تحميله. */
 
 function thCardByHeading(text) {
   return [...document.querySelectorAll('#app .card')].find(c => {
@@ -35,9 +39,112 @@ function thMakeCollapsible(card, key) {
   h.appendChild(btn);
 }
 
-function thStudentRows(myCard) {
+/* اقتراح 2: دمج الملخص والمتابعة السريعة في بطاقة «يومك» واحدة.
+   الأرقام الأربعة تبقى مرة واحدة، وسطر «طلابي/جلسات موثقة» المكرر
+   في المتابعة يُحذف عرضًا فقط، وبقية المتابعة (لم يتدربوا، ناقصة
+   التقييم، حروف تحتاج تركيزًا، إرسال تقرير لبريد طالب) تنتقل
+   كما هي بعناصرها ومعالجاتها إلى داخل «يومك». */
+function thMergeDayCard(summary, followUp) {
+  if (!summary) return;
+  if (!summary.querySelector('#thDayTitle')) {
+    const title = document.createElement('h3');
+    title.id = 'thDayTitle';
+    title.textContent = '📅 يومك';
+    title.style.cssText = 'grid-column:1/-1;margin:0;color:#075985;';
+    summary.prepend(title);
+  }
+  if (!followUp || summary.dataset.thDayMerged) return;
+  summary.dataset.thDayMerged = '1';
+  const wrap = document.createElement('div');
+  wrap.id = 'thDayFollowUp';
+  wrap.style.cssText = 'grid-column:1/-1;border:2px solid #0EA5E9;background:#F0F9FF;border-radius:16px;padding:14px 16px;';
+  [...followUp.children].forEach(el => {
+    if (el.tagName === 'H3') return; // عنوان «متابعة سريعة» ذاب في «يومك»
+    // حذف سطر الأرقام المكررة عرضًا: «طلابي: ن — جلسات موثقة: ن»
+    el.querySelectorAll('div').forEach(d => {
+      if (/طلابي:/.test(d.textContent) && /جلسات موثقة:/.test(d.textContent)) d.remove();
+    });
+    wrap.appendChild(el);
+  });
+  summary.appendChild(wrap);
+  followUp.remove(); // بطاقة فارغة بعد نقل محتواها؛ لا وظيفة حذفت
+}
+
+/* اقتراح 6: معلومة صف الطالب من بيانات حقيقية البنية:
+   آخر جلسة للمعلم مع الطالب (sessions)، الحرف التالي المقترح
+   من تشخيص الطالب (أول حرف بحالة need/unclear بترتيب الحروف)،
+   وحالة تقييم الواجب من رسائل ولي الأمر (parent_messages). */
+let thDataPromise = null;
+let thDataKey = '';
+function thLoadTeacherData(summary) {
+  const uid = window.state?.user?.uid;
+  if (!uid || !window.db || !window.getDocs) return Promise.resolve(null);
+  const key = uid + '|' + (summary ? 'dash' : '');
+  // لوحة جديدة (عنصر ملخص مختلف) تعني بيانات جديدة لا مخزنة
+  if (thDataPromise && thDataKey === key && thLoadTeacherData.el === summary) return thDataPromise;
+  thDataKey = key;
+  thLoadTeacherData.el = summary;
+  thDataPromise = (async () => {
+    const sessions = [], ratings = [];
+    try {
+      const sSnap = await window.getDocs(window.query(
+        window.collection(window.db, 'sessions'), window.where('teacherId', '==', uid)));
+      sSnap.forEach(d => sessions.push({ id: d.id, ...d.data() }));
+    } catch (e) { /* المعلومة تظهر ناقصة بصدق ولا تكسر اللوحة */ }
+    try {
+      const mSnap = await window.getDocs(window.query(
+        window.collection(window.db, 'parent_messages'), window.where('teacherId', '==', uid)));
+      mSnap.forEach(d => {
+        const m = d.data();
+        if ((m.message || '').includes('تقييم ولي الأمر للتمارين المنزلية')) {
+          ratings.push({ studentId: m.studentId, message: m.message, createdAt: m.createdAt || '' });
+        }
+      });
+    } catch (e) { /* كما سبق */ }
+    return { sessions, ratings };
+  })();
+  return thDataPromise;
+}
+
+function thFmtDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleDateString('ar-SA', { dateStyle: 'medium' });
+}
+
+function thStudentInfoText(student, data) {
+  const parts = [];
+  const mine = (data?.sessions || []).filter(s => s.studentId === student.id);
+  if (mine.length) {
+    const last = [...mine].sort((a, b) =>
+      String(b.createdAt || '').localeCompare(String(a.createdAt || '')) ||
+      (b.sessionNumber || 0) - (a.sessionNumber || 0))[0];
+    parts.push('🕐 آخر جلسة معك: حرف ' + (last.letter || '—') +
+      (thFmtDate(last.createdAt) ? ' — ' + thFmtDate(last.createdAt) : '') +
+      (typeof last.successRate === 'number' ? ' — إتقان ' + last.successRate + '%' : ''));
+  } else {
+    parts.push('🕐 لا جلسة معك بعد');
+  }
+  const diag = student.diagnostic || {};
+  const letters = window.ALL_LETTERS || [];
+  const next = letters.find(l => diag[l]?.status === 'need' || diag[l]?.status === 'unclear');
+  if (next) parts.push('🔤 الحرف التالي المقترح: ' + next);
+  else if (Object.keys(diag).length) parts.push('🔤 لا حروف تحتاج تدريبًا حاليًا');
+  else parts.push('🔤 بحاجة تشخيص أولًا');
+  const myRatings = (data?.ratings || []).filter(r => r.studentId === student.id)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  if (myRatings.length) {
+    const stars = (myRatings[0].message.match(/(\d)\/5 نجوم/) || [])[1];
+    parts.push('⭐ تقييم الواجب: ' + (stars ? stars + '/5' : 'وصل بلا نجوم') +
+      (thFmtDate(myRatings[0].createdAt) ? ' — ' + thFmtDate(myRatings[0].createdAt) : ''));
+  } else {
+    parts.push('⭐ لا تقييم واجب بعد');
+  }
+  return parts.join('  •  ');
+}
+
+function thStudentRows(myCard, summary) {
   if (!myCard) return;
-  // بحث سريع في الطلاب
+  // بحث سريع في الطلاب بالاسم
   if (!myCard.querySelector('#thStudentSearch')) {
     const input = document.createElement('input');
     input.id = 'thStudentSearch';
@@ -47,11 +154,31 @@ function thStudentRows(myCard) {
     input.oninput = () => {
       const q = input.value.trim();
       myCard.querySelectorAll('.student-row').forEach(row => {
-        row.style.display = !q || row.textContent.includes(q) ? '' : 'none';
+        const name = row.querySelector('strong')?.textContent || '';
+        row.style.display = !q || name.includes(q) ? '' : 'none';
       });
     };
     const container = myCard.querySelector('#studentsListContainer');
     if (container) container.before(input);
+  }
+  // معلومة سريعة في صف كل طالب
+  const students = window.state?.myStudents || [];
+  if (students.length && myCard.querySelector('.student-row:not([data-th-info])')) {
+    thLoadTeacherData(summary).then(data => {
+      myCard.querySelectorAll('.student-row').forEach(row => {
+        if (row.dataset.thInfo) return;
+        const diagBtn = row.querySelector('button[id^="diag_"]');
+        const student = students.find(s => 'diag_' + s.id === diagBtn?.id);
+        if (!student) return;
+        row.dataset.thInfo = '1';
+        const info = document.createElement('div');
+        info.className = 'th-student-info';
+        info.style.cssText = 'font-size:13px;color:#475569;margin-top:6px;line-height:1.9;';
+        info.textContent = thStudentInfoText(student, data);
+        const btnRow = diagBtn.parentElement;
+        if (btnRow) btnRow.before(info); else row.appendChild(info);
+      });
+    }).catch(() => {});
   }
   // طي ما لا يلزم يوميًا في صف كل طالب خلف «المزيد»
   myCard.querySelectorAll('.student-row').forEach(row => {
@@ -79,8 +206,110 @@ function thStudentRows(myCard) {
   });
 }
 
+/* اقتراح 8: شارة بعدد الطلاب المتاحين بجانب عنوان بطاقتهم
+   وفي زر «لوحة المعلم» بالشريط العلوي. */
+function thFreeBadge(freeCard) {
+  const count = (window.state?.freeStudents || []).length;
+  if (freeCard) {
+    const h = freeCard.querySelector('h3');
+    if (h && count > 0 && !h.querySelector('#thFreeBadge')) {
+      const badge = document.createElement('span');
+      badge.id = 'thFreeBadge';
+      badge.textContent = count + ' جديد';
+      badge.style.cssText = 'background:#DC2626;color:white;border-radius:50px;padding:2px 10px;font-size:13px;margin-inline-start:8px;';
+      h.appendChild(badge);
+    }
+  }
+  const navBtn = [...document.querySelectorAll('#navActions .btn-nav')]
+    .find(b => b.textContent.includes('لوحة المعلم'));
+  if (navBtn && count > 0 && !navBtn.querySelector('#thFreeNavBadge')) {
+    const badge = document.createElement('span');
+    badge.id = 'thFreeNavBadge';
+    badge.textContent = count;
+    badge.style.cssText = 'background:#DC2626;color:white;border-radius:50px;padding:0 7px;font-size:12px;margin-inline-start:6px;';
+    navBtn.appendChild(badge);
+  }
+}
+
+/* اقتراح 5: نقل «إدارة الموافقات» إلى ملف المعلم.
+   الزر يختفي من الإجراءات السريعة، وبطاقة في الملف تفتح
+   سجل موافقات أولياء الأمور من بيانات الطلاب الحقيقية
+   (parentConsent) مع زر الموافقة بأثر رجعي الموجود أصلًا. */
+function thHideConsentFromActions(actions) {
+  const btn = actions?.querySelector('#btnConsentManagement');
+  if (btn) btn.style.display = 'none';
+}
+
+function thInjectConsentInProfile() {
+  if (window.state?.view !== 'student-profile') return;
+  const role = window.state?.role;
+  if (role !== 'teacher' && role !== 'admin') return;
+  const container = document.querySelector('#profileContent');
+  if (!container || container.querySelector('#thConsentCard')) return;
+  if (!container.querySelector('.card')) return; // البيانات لم تحمل بعد
+  const card = document.createElement('div');
+  card.id = 'thConsentCard';
+  card.className = 'card';
+  card.innerHTML = `
+    <h3>🛡️ إدارة الموافقات</h3>
+    <p class="muted" style="font-size:13px;">سجل موافقات أولياء الأمور على تسجيل أبنائهم وتدريبهم في المنصة.</p>
+    <button class="btn btn-sm" id="thConsentOpen" style="background:linear-gradient(135deg, #10B981, #059669); color:white;">عرض سجل الموافقات</button>
+    <div id="thConsentList" style="margin-top:12px;"></div>`;
+  const logoutCard = [...container.querySelectorAll('.card')]
+    .find(c => c.querySelector('h3')?.textContent.includes('تسجيل الخروج'));
+  if (logoutCard) logoutCard.before(card); else container.appendChild(card);
+  card.querySelector('#thConsentOpen').onclick = async () => {
+    if (typeof window.showConsentManagementModal === 'function') {
+      window.showConsentManagementModal();
+      return;
+    }
+    const list = card.querySelector('#thConsentList');
+    list.innerHTML = '<p class="muted">⏳ جاري تحميل السجل...</p>';
+    let students = window.state?.myStudents || [];
+    try {
+      if (window.db && window.getDocs && window.state?.user?.uid) {
+        const snap = await window.getDocs(window.query(
+          window.collection(window.db, 'users'),
+          window.where('teacherId', '==', window.state.user.uid),
+          window.where('role', '==', 'student')));
+        const fresh = [];
+        snap.forEach(d => fresh.push({ id: d.id, ...d.data() }));
+        if (fresh.length) students = fresh;
+      }
+    } catch (e) { /* نعرض ما في الحالة الحالية */ }
+    list.innerHTML = '';
+    if (!students.length) {
+      list.innerHTML = '<p class="muted">لا طلاب في قائمتك بعد.</p>';
+      return;
+    }
+    students.forEach(st => {
+      const c = st.parentConsent || {};
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px;';
+      const name = document.createElement('strong');
+      name.textContent = st.fullName || 'طالب';
+      const status = document.createElement('span');
+      status.textContent = c.granted
+        ? '✅ موافقة موثقة' + (thFmtDate(c.grantedAt) ? ' — ' + thFmtDate(c.grantedAt) : '')
+        : '⚠️ لا موافقة موثقة بعد';
+      status.style.color = c.granted ? '#065F46' : '#92400E';
+      row.append(name, status);
+      list.appendChild(row);
+    });
+    if (students.some(st => !st.parentConsent?.granted) &&
+        typeof window.addRetroactiveConsent === 'function') {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-soft btn-sm';
+      btn.textContent = 'إضافة موافقة بأثر رجعي لمن لا موافقة له';
+      btn.onclick = () => window.addRetroactiveConsent();
+      list.appendChild(btn);
+    }
+  };
+}
+
 let thOrdering = false;
 function thArrangeTeacherHome() {
+  thInjectConsentInProfile();
   if (thOrdering) return;
   if (window.state?.view !== 'teacher-dashboard') return;
   const app = document.querySelector('#app');
@@ -94,14 +323,17 @@ function thArrangeTeacherHome() {
   const actions = thCardByHeading('الإجراءات السريعة');
   const adaptive = thCardByHeading('اقتراحات ذكية لكل طالب');
 
-  thStudentRows(myCard);
+  thMergeDayCard(summary, followUp);
+  thHideConsentFromActions(actions);
+  thStudentRows(myCard, summary);
+  thFreeBadge(freeCard);
   thMakeCollapsible(adaptive, 'thAdaptive');
   // المتاحون بلا طلاب: بطاقة هادئة مطوية بدل مساحة فارغة
   if (freeCard && freeCard.textContent.includes('لا يوجد طلاب مستجدون')) {
     thMakeCollapsible(freeCard, 'thFree');
   }
 
-  const order = [summary, messages, myCard, freeCard, followUp, actions, adaptive]
+  const order = [summary, messages, myCard, freeCard, actions, adaptive]
     .filter(Boolean);
   const current = [...app.children].filter(el => order.includes(el));
   if (current.length === order.length && current.every((el, i) => el === order[i])) return;
