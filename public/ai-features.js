@@ -550,7 +550,7 @@ function showHomeworkModal(homeworkText, sessionData) {
           const res = await fetch(window.location.origin + '/api/homework-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-            body: JSON.stringify({ studentId: student.id, studentName: student.fullName, letter: sessionData.letter, message: textarea.value })
+            body: JSON.stringify({ studentId: student.id, studentName: student.fullName, letter: sessionData.letter, sessionId: sessionData.id || sessionData.sessionId || '', message: textarea.value })
           });
           const data = await res.json().catch(() => ({}));
           safeToast(data.success ? '✅ أُرسلت التمارين إلى بريد الطالب المسجل' : '⚠️ ' + (data.message || 'تعذر الإرسال'));
