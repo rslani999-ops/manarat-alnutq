@@ -442,9 +442,54 @@ function thEnsureParentMessages() {
   return card;
 }
 
+/* بطلب ابومعاذ: الدخول على الجلسة من جدول «جلساتي» بالضغط على
+   خانة التقييم. الخانة نص عادي لا تحرير داخلها، فتصبح زرًا واضحًا
+   يفتح الجلسة نفسها كما يفتحها زر «فتح» في قائمة جلسات الطالب:
+   state.currentSession = الجلسة، والانتقال لعرض single-session.
+   معرّف الجلسة من زر الحذف في الصف نفسه (جلسات المعلم)، وتُجلب
+   الجلسة طازجة من Firestore بعينها لا بمطابقة تقريبية. */
+function thEnhanceSessionsLog() {
+  if (window.state?.view !== 'sessions-log') return;
+  const table = document.querySelector('#app .sessions-table');
+  if (!table) return;
+  table.querySelectorAll('tbody tr').forEach(row => {
+    const cell = row.children[5]; // خانة التقييم
+    if (!cell || cell.dataset.thEvalOpen) return;
+    const delBtn = row.querySelector('.delete-session-btn');
+    const sessionId = delBtn?.dataset?.id;
+    if (!sessionId) return; // عرض جلسات معلم آخر: لا معرّف في الصف
+    cell.dataset.thEvalOpen = '1';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = cell.textContent.trim();
+    btn.title = 'افتح الجلسة';
+    btn.setAttribute('aria-label', 'افتح الجلسة');
+    btn.style.cssText = 'background:none;border:none;padding:2px 6px;cursor:pointer;font-family:inherit;font-size:inherit;color:#0891B2;text-decoration:underline;text-underline-offset:3px;';
+    btn.onclick = async () => {
+      try {
+        let sess = null;
+        if (window.db && window.getDoc && window.doc) {
+          const snap = await window.getDoc(window.doc(window.db, 'sessions', sessionId));
+          if (snap.exists()) sess = { id: snap.id, ...snap.data() };
+        }
+        if (!sess) return;
+        const student = [...(window.state.myStudents || []), ...(window.state.freeStudents || [])]
+          .find(s => s.id === sess.studentId);
+        if (student) window.state.currentStudent = student;
+        window.state.currentSession = sess;
+        window.state.view = 'single-session';
+        window.render();
+      } catch (e) { /* تبقى في الجدول إن تعذر الجلب */ }
+    };
+    cell.textContent = '';
+    cell.appendChild(btn);
+  });
+}
+
 let thOrdering = false;
 function thArrangeTeacherHome() {
   thInjectConsentInProfile();
+  thEnhanceSessionsLog();
   if (thOrdering) return;
   if (window.state?.view !== 'teacher-dashboard') return;
   const app = document.querySelector('#app');
