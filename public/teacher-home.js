@@ -1,8 +1,8 @@
 /* ترتيب الصفحة الرئيسية للمعلم — معاينة (اقتراحات 1، 2، 5، 6، 8)
    يعيد ترتيب بطاقات لوحة المعلم دون حذف أي وظيفة:
-   «يومك» (الملخص + المتابعة السريعة مدموجين بلا أرقام مكررة)،
-   رسائل أولياء الأمور، طلابي، المتاحون، الإجراءات السريعة،
-   الاقتراحات الذكية (مطوية).
+   الإجراءات السريعة، «يومك» (الملخص + المتابعة السريعة مدموجين
+   بلا أرقام مكررة)، رسائل أولياء الأمور (ظاهرة دائمًا بعددها،
+   وهادئة عند صفر)، طلابي، المتاحون، الاقتراحات الذكية (مطوية).
    ويضيف بحثًا في الطلاب، ومعلومة سريعة في صف كل طالب (آخر جلسة
    معك، الحرف التالي المقترح، حالة تقييم الواجب)، وشارة بعدد
    المتاحين، وينقل «إدارة الموافقات» من الإجراءات السريعة إلى
@@ -118,8 +118,8 @@ function thStudentInfoText(student, data) {
     const last = [...mine].sort((a, b) =>
       String(b.createdAt || '').localeCompare(String(a.createdAt || '')) ||
       (b.sessionNumber || 0) - (a.sessionNumber || 0))[0];
+    // بطلب ابومعاذ: آخر جلسة بالحرف ونسبة الإتقان فقط، بلا تاريخ.
     parts.push('🕐 آخر جلسة معك: حرف ' + (last.letter || '—') +
-      (thFmtDate(last.createdAt) ? ' — ' + thFmtDate(last.createdAt) : '') +
       (typeof last.successRate === 'number' ? ' — إتقان ' + last.successRate + '%' : ''));
   } else {
     parts.push('🕐 لا جلسة معك بعد');
@@ -307,6 +307,141 @@ function thInjectConsentInProfile() {
   };
 }
 
+/* رسائل أولياء الأمور ظاهرة دائمًا في موضع بارز.
+   البطاقة الأصلية في teacher-evidence.js تُحقن مرة واحدة بعلم
+   parentMsgTeacherDone؛ فإذا أعيد رسم اللوحة بعد حقنها اختفت
+   البطاقة وبقي العلم مانعًا إعادة الحقن، وهذا سبب سؤال ابومعاذ
+   «أين رسائل أولياء الأمور؟». هنا: إن وجدت الأصلية أظهرناها،
+   وإن غابت وضعنا بطاقة احتياطية فورًا في الموضع نفسه تحمل
+   العدد والرسائل والرد، وتُزال تلقائيًا إن وصلت الأصلية. */
+function thNoContactInfo(text) {
+  return !(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|https?:\/\/|www\.|05[0-9]{8}|[0-9]{9,})/.test(text));
+}
+
+function thRenderParentMessages(card, items) {
+  const newCount = items.filter(m => m.status === 'new').length;
+  card.style.cssText = newCount
+    ? 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;'
+    : 'border:1px solid #E2E8F0;background:#F8FAFC;margin:15px 0;';
+  card.innerHTML = '';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.style.cssText = 'width:100%;background:none;border:none;cursor:pointer;text-align:right;font-family:inherit;padding:0;';
+  const h = document.createElement('h3');
+  h.style.cssText = 'margin:0;color:' + (newCount ? '#92400E' : '#64748B') + ';';
+  h.textContent = '🔔 رسائل أولياء الأمور ';
+  const badge = document.createElement('span');
+  if (newCount) {
+    badge.textContent = newCount + ' جديدة';
+    badge.style.cssText = 'background:#DC2626;color:white;border-radius:50px;padding:2px 10px;font-size:13px;';
+  } else {
+    badge.textContent = 'لا رسائل جديدة';
+    badge.style.cssText = 'font-size:13px;font-weight:normal;';
+  }
+  const arrow = document.createElement('span');
+  arrow.textContent = ' ▾';
+  arrow.style.fontSize = '14px';
+  h.append(badge, arrow);
+  toggle.appendChild(h);
+  const body = document.createElement('div');
+  body.style.cssText = 'display:none;margin-top:10px;';
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'font-size:13px;color:#64748B;';
+    empty.textContent = 'لا توجد رسائل بعد.';
+    body.appendChild(empty);
+  }
+  items.slice(0, 10).forEach(m => {
+    const row = document.createElement('div');
+    row.style.cssText = 'background:white;border:1px solid #FDE68A;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;';
+    const head = document.createElement('div');
+    const name = document.createElement('b');
+    name.textContent = m.studentName || 'طالب';
+    head.appendChild(name);
+    if (m.parentName) head.appendChild(document.createTextNode(' — ولي الأمر: ' + m.parentName));
+    const text = document.createElement('div');
+    text.style.marginTop = '4px';
+    text.textContent = '💬 ' + (m.message || '');
+    row.append(head, text);
+    if (m.reply) {
+      const reply = document.createElement('div');
+      reply.style.cssText = 'margin-top:6px;color:#065F46;';
+      reply.textContent = '👨‍🏫 ردك: ' + m.reply;
+      row.appendChild(reply);
+    } else {
+      const form = document.createElement('div');
+      form.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'اكتب ردك لولي الأمر';
+      input.style.cssText = 'flex:1;padding:8px;border-radius:8px;border:1px solid #FDE68A;';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-sm';
+      btn.textContent = 'رد';
+      btn.style.cssText = 'background:#F59E0B;color:white;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;';
+      btn.onclick = async () => {
+        const value = input.value.trim();
+        if (!value) return;
+        if (!thNoContactInfo(value)) { btn.textContent = '⚠️ ممنوع تبادل بيانات التواصل'; return; }
+        await window.updateDoc(window.doc(window.db, 'parent_messages', m.id),
+          { reply: value, status: 'answered', repliedAt: new Date().toISOString() });
+        form.textContent = '👨‍🏫 ردك: ' + value;
+        form.style.color = '#065F46';
+      };
+      form.append(input, btn);
+      row.appendChild(form);
+    }
+    body.appendChild(row);
+  });
+  toggle.onclick = () => {
+    const open = body.style.display === 'none';
+    body.style.display = open ? 'block' : 'none';
+    arrow.textContent = open ? ' ▴' : ' ▾';
+  };
+  card.append(toggle, body);
+}
+
+function thEnsureParentMessages() {
+  const real = document.querySelector('#parentMessagesCard');
+  const fallback = document.querySelector('#thParentMessagesCard');
+  if (real) {
+    if (fallback) fallback.remove();
+    real.style.display = '';
+    real.style.visibility = '';
+    return real;
+  }
+  if (fallback) return fallback;
+  const card = document.createElement('div');
+  card.id = 'thParentMessagesCard';
+  card.className = 'card';
+  card.style.cssText = 'border:1px solid #E2E8F0;background:#F8FAFC;margin:15px 0;';
+  const h = document.createElement('h3');
+  h.style.cssText = 'margin:0;color:#64748B;';
+  h.textContent = '🔔 رسائل أولياء الأمور — جاري التحقق...';
+  card.appendChild(h);
+  const uid = window.state?.user?.uid;
+  if (uid && window.db && window.getDocs) {
+    window.getDocs(window.query(
+      window.collection(window.db, 'parent_messages'),
+      window.where('teacherId', '==', uid)
+    )).then(snap => {
+      if (!card.isConnected || document.querySelector('#parentMessagesCard')) return;
+      const items = [];
+      snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+      items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      thRenderParentMessages(card, items);
+    }).catch(() => {
+      if (card.isConnected && !document.querySelector('#parentMessagesCard')) {
+        h.textContent = '🔔 رسائل أولياء الأمور — تعذر التحقق الآن';
+      }
+    });
+  } else {
+    thRenderParentMessages(card, []);
+  }
+  return card;
+}
+
 let thOrdering = false;
 function thArrangeTeacherHome() {
   thInjectConsentInProfile();
@@ -316,7 +451,7 @@ function thArrangeTeacherHome() {
   const summary = app?.querySelector('.summary-dashboard');
   if (!app || !summary) return;
 
-  const messages = document.querySelector('#parentMessagesCard');
+  const messages = thEnsureParentMessages();
   const myCard = thCardByHeading('قائمة طلابك المضافين');
   const freeCard = thCardByHeading('الطلاب المتاحون للإضافة');
   const followUp = thCardByHeading('متابعة سريعة');
@@ -333,7 +468,9 @@ function thArrangeTeacherHome() {
     thMakeCollapsible(freeCard, 'thFree');
   }
 
-  const order = [summary, messages, myCard, freeCard, actions, adaptive]
+  // بطلب ابومعاذ: الإجراءات السريعة في الأعلى، ثم يومك، ثم رسائل
+  // أولياء الأمور ظاهرة بعدهما، ثم طلابي والمتاحون والاقتراحات.
+  const order = [actions, summary, messages, myCard, freeCard, adaptive]
     .filter(Boolean);
   const current = [...app.children].filter(el => order.includes(el));
   if (current.length === order.length && current.every((el, i) => el === order[i])) return;
