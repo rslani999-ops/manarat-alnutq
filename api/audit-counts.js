@@ -82,6 +82,10 @@ export default async function handler(req, res) {
         parentEmailDomain: domainCategory(parentEmail),
         accountEmailDomain: domainCategory(email),
         parentEqualsAccount: !!parentEmail && parentEmail === email,
+        dest: parentEmail
+          ? (validEmail(parentEmail) ? (domainCategory(parentEmail) === 'example' ? 'destExample' : 'destParent') : 'destInvalidParent')
+          : (email ? (validEmail(email) ? (domainCategory(email) === 'example' ? 'destExample' : 'destAccount') : 'destInvalidAccount') : 'destNone'),
+        parentPresent: !!parentEmail,
         studentId: d.name.split('/').pop(),
         teacherIdRaw: str(d, 'teacherId')
       });
@@ -134,6 +138,8 @@ export default async function handler(req, res) {
     g.accountGmail = (g.accountGmail || 0) + (s.accountEmailDomain === 'gmail' ? 1 : 0);
     g.accountOtherDomain = (g.accountOtherDomain || 0) + (s.accountEmailDomain === 'other' ? 1 : 0);
     g.parentEqualsAccount = (g.parentEqualsAccount || 0) + (s.parentEqualsAccount ? 1 : 0);
+    g[s.dest] = (g[s.dest] || 0) + 1;
+    g.parentPresent = (g.parentPresent || 0) + (s.parentPresent ? 1 : 0);
   });
 
   const groupList = Object.entries(groups).map(([tid, g]) => ({
