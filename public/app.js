@@ -1738,7 +1738,7 @@ async function renderTeacherDashboard(app) {
           <button class="btn btn-success btn-sm" id="achv_${st.id}">الإنجاز</button>
           <button class="btn btn-sm" id="prog_${st.id}" style="background:#0891B2;color:white;">📊 تحليل AI</button>
           <button class="btn btn-sm" id="plan_${st.id}" style="background:#7C3AED;color:white;">🎯 خطة مخصصة</button>
-          <button class="btn btn-danger btn-sm" id="rem_${st.id}">إزالة</button>
+          <button class="btn btn-danger btn-sm" id="rem_${st.id}">إزالة الطالب</button>
         </div>
       `;
       studentsContainer.appendChild(row);
@@ -1785,7 +1785,7 @@ async function renderTeacherDashboard(app) {
           }
         };
         const remBtn = document.getElementById(`rem_${st.id}`);
-        if (remBtn) remBtn.onclick = () => window.removeStudent(st.id);
+        if (remBtn) remBtn.onclick = () => window.removeStudent(st.id, st.fullName);
         const ageSelect = document.getElementById(`age_${st.id}`);
         if (ageSelect) {
           ageSelect.onchange = async () => {
@@ -2109,21 +2109,30 @@ window.claimStudent = async function(studentId) {
       return;
     }
     await updateDoc(ref, { teacherId: state.user.uid });
-    showToast('تمت إضافة الطالب بنجاح');
+    showToast('تمت إضافة الطالب بنجاح، وستجد جلساته وأرشيفه السابق كاملًا');
     showNotification('تمت إضافة طالب جديد إلى قائمتك', 'success');
     await fetchTeacherStudents();
+    render();
   } catch (e) { 
     console.error('خطأ في إضافة الطالب:', e);
     showToast('فشل في إضافة الطالب: ' + (e.message || e.code)); 
   }
 };
 
-window.removeStudent = async function(studentId) {
+window.removeStudent = async function(studentId, studentName) {
+  const name = studentName || 'هذا الطالب';
+  const ok = confirm(
+    'إزالة ' + name + ' من قائمتك؟\n\n' +
+    'الإزالة تفك ارتباطه بك فقط، ولا تحذف حسابه ولا جلساته ولا خطته ولا أرشيفه.\n' +
+    'سيختفي من قائمتك ويصبح متاحًا لمعلمي مدرسته الحالية، فإذا غيّر اسم مدرسته من حسابه ظهر لمعلمي المدرسة الجديدة ليضيفه ويكمل معه من حيث وقف.'
+  );
+  if (!ok) return;
   try {
     await updateDoc(doc(db, "users", studentId), { teacherId: null });
-    showToast('تم إزالة الطالب من قائمتك');
+    showToast('تمت إزالة الطالب من قائمتك، وبقي حسابه وأرشيفه محفوظًا');
     await fetchTeacherStudents();
-  } catch (e) { showToast('فشل في إزالة الطالب'); }
+    render();
+  } catch (e) { showToast('فشل في إزالة الطالب: ' + (e.message || e.code || '')); }
 };
 
 // ✅ دالة إضافة الموافقة بأثر رجعي (حماية البيانات الحالية)
@@ -2309,21 +2318,20 @@ async function loadProfileData(container) {
         <input type="email" id="profileEmail" value="${email}" placeholder="البريد الإلكتروني">
         <p class="muted" style="font-size:12px; margin-top:4px; margin-bottom:12px; color:#EA580C;">⚠️ ملاحظة: تغيير البريد الإلكتروني يتطلب تأكيداً من البريد الجديد.</p>
 
-        ${isTeacher ? `
-          <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:12px;">
-            <div>
-              <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
-              <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية">
-            </div>
-            <div>
-              <label style="font-weight:bold; display:block; margin-bottom:4px;">📍 المدينة:</label>
-              <input type="text" id="profileSchoolCity" value="${schoolCity}" placeholder="مثال: حفر الباطن">
-            </div>
+        <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:12px;">
+          <div>
+            <label style="font-weight:bold; display:block; margin-bottom:4px;">🏫 اسم المدرسة:</label>
+            <input type="text" id="profileSchoolName" value="${schoolName}" placeholder="مثال: مدرسة الإمام مالك الابتدائية">
           </div>
-
+          <div>
+            <label style="font-weight:bold; display:block; margin-bottom:4px;">📍 المدينة:</label>
+            <input type="text" id="profileSchoolCity" value="${schoolCity}" placeholder="مثال: حفر الباطن">
+          </div>
+        </div>
+        ${isTeacher ? `
           <label style="font-weight:bold; display:block; margin-bottom:4px;">👔 اسم مدير المدرسة:</label>
           <input type="text" id="profilePrincipalName" value="${principalName}" placeholder="مثال: أ / فلان الفلاني" style="margin-bottom:16px;">
-        ` : ''}
+        ` : '<p class="muted" style="font-size:12px; margin-top:4px; margin-bottom:12px;">عند انتقالك لمدرسة أو مرحلة أخرى حدّث اسم المدرسة والمدينة هنا، فيظهر حسابك لمعلمي المدرسة الجديدة ويضيفك معلمك الجديد بجلساتك وأرشيفك السابق كاملًا.</p>'}
 
         <button class="btn btn-primary" id="saveProfileBtn" style="border-radius:50px; padding:10px 30px;">💾 حفظ التعديلات</button>
       </div>
@@ -2412,10 +2420,10 @@ async function loadProfileData(container) {
             fullName: newName,
             updatedAt: new Date().toISOString()
           };
+          updatePayload.schoolName = cleanSchoolName(container.querySelector('#profileSchoolName').value);
+          updatePayload.schoolNameNormalized = normalizeSchoolName(updatePayload.schoolName);
+          updatePayload.schoolCity = cleanCityName(container.querySelector('#profileSchoolCity').value);
           if (isTeacher) {
-            updatePayload.schoolName = cleanSchoolName(container.querySelector('#profileSchoolName').value);
-            updatePayload.schoolNameNormalized = normalizeSchoolName(updatePayload.schoolName);
-            updatePayload.schoolCity = cleanCityName(container.querySelector('#profileSchoolCity').value);
             state.schoolName = updatePayload.schoolName || null;
             state.schoolCity = updatePayload.schoolCity || null;
             updatePayload.principalName = container.querySelector('#profilePrincipalName').value.trim();
@@ -3565,11 +3573,8 @@ async function renderSpeechSessions(app) {
   let existingSessions = [];
   try {
     let qS;
-    if (state.role === 'admin' || state.managedSchool) {
-      qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
-    } else {
-      qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.user.uid));
-    }
+    // أرشيف الطالب كاملًا لمعلمه الحالي، بما فيه جلسات معلميه السابقين
+    qS = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
     const snap = await getDocs(qS);
     snap.forEach(d => existingSessions.push({ id: d.id, ...d.data() }));
   } catch (e) { console.error('خطأ في جلب الجلسات:', e); }
@@ -3712,12 +3717,7 @@ async function renderSpeechSessions(app) {
     }
 
     try {
-      let qCount;
-      if (state.role === 'admin' || state.managedSchool) {
-        qCount = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
-      } else {
-        qCount = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.user.uid));
-      }
+      const qCount = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
       const snapCount = await getDocs(qCount);
       const sessionNumber = snapCount.size + 1;
 
@@ -3763,6 +3763,7 @@ async function renderSpeechSessions(app) {
         row.innerHTML = `
           <div>
             <span class="badge badge-assigned">${typeInfo.icon} ${typeInfo.name}</span>
+            ${sess.teacherId && state.user && sess.teacherId !== state.user.uid && state.role === 'teacher' ? '<span class="badge" style="background:#FEF3C7;color:#92400E;">📂 من أرشيف معلم سابق</span>' : ''}
             <strong>#${sess.sessionNumber || '?'}</strong> - ${sess.date} | ${sess.sessionType === 5 ? sess.vocabCategory : 'حرف (' + sess.letter + ')'}
             <div style="font-size:12px;color:#6B7A99;">🎯 ${sess.goal}</div>
           </div>
@@ -3957,7 +3958,7 @@ async function renderSingleSession(app) {
       const nextType = sess.sessionType + 1;
       if (nextType <= 4) {
         try {
-          const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
+          const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId));
           const snapCount = await getDocs(qCount);
           await addDoc(collection(db, "sessions"), {
             studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد', letter: sess.letter, sessionType: nextType,
@@ -4220,8 +4221,7 @@ async function checkAndSuggestMastery(studentId, letter) {
     const qS = query(
       collection(db, "sessions"),
       where("studentId", "==", studentId),
-      where("letter", "==", letter),
-      where("teacherId", "==", state.user.uid)
+      where("letter", "==", letter)
     );
     const snap = await getDocs(qS);
     const sessions = [];
@@ -5036,7 +5036,15 @@ async function renderWeeklyPlan(app) {
     query(collection(db, "sessions"), where("teacherId", "==", state.user.uid))
   );
   const allSessions = [];
-  allSessionsSnap.forEach(d => allSessions.push({ id: d.id, ...d.data() }));
+  const seenSessionIds = new Set();
+  allSessionsSnap.forEach(d => { seenSessionIds.add(d.id); allSessions.push({ id: d.id, ...d.data() }); });
+  // جلسات طلابي عند معلميهم السابقين تدخل حساب التقدم حتى يكمل المعلم الجديد من حيث وقف الطالب
+  for (const st of state.myStudents) {
+    try {
+      const prevSnap = await getDocs(query(collection(db, "sessions"), where("studentId", "==", st.id)));
+      prevSnap.forEach(d => { if (!seenSessionIds.has(d.id)) { seenSessionIds.add(d.id); allSessions.push({ id: d.id, ...d.data() }); } });
+    } catch (e) { console.warn('تعذر جلب أرشيف طالب في الخطة الأسبوعية:', e); }
+  }
 
   function getCompletedSessions(letter, studentId) {
     return allSessions.filter(s => s.studentId === studentId && s.letter === letter && (s.evaluation === 'passed' || s.evaluation === 'trained')).length;
@@ -5835,12 +5843,7 @@ async function renderAchievement(app) {
     const trainedLetters = ALL_LETTERS.filter(l => diag[l] && diag[l].status === 'trained');
 
     // ✅ دعم الإدارة: جلب كل الجلسات للطالب (بدون فلترة المعلم)
-    let sessionsQuery;
-    if (state.role === 'admin' || state.managedSchool || state.user.email === 'manarat.alnutq@gmail.com') {
-      sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
-    } else {
-      sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id), where("teacherId", "==", state.user.uid));
-    }
+    const sessionsQuery = query(collection(db, "sessions"), where("studentId", "==", state.currentStudent.id));
     
     const sessionsSnap = await getDocs(sessionsQuery);
     const sessions = [];
