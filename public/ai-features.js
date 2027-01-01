@@ -75,7 +75,6 @@ function getStudentInfo() {
     id: st.id || '',
     fullName: st.fullName || 'الطالب',
     parentName: st.parentName || 'ولي الأمر',
-    parentEmail: st.parentEmail || '',
   };
 }
 
@@ -427,7 +426,6 @@ async function generateSessionRecommendations(sessionData, studentData) {
 function showAIRecommendationsModal(recommendations, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
     const fullMessage = await buildParentMessage(sessionData, recommendations, 'recommendations');
 
     const modal = document.createElement('div');
@@ -496,7 +494,6 @@ async function generateHomeworkExercises(sessionData, studentData) {
 function showHomeworkModal(homeworkText, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
     const fullMessage = await buildParentMessage(sessionData, homeworkText, 'homework');
 
     const modal = document.createElement('div');
@@ -586,7 +583,6 @@ async function generateShortStory(sessionData, studentData) {
 function showShortStoryModal(storyText, sessionData) {
   (async () => {
     const student = getStudentInfo();
-    const parentEmail = student.parentEmail;
     const fullMessage = await buildParentMessage(sessionData, storyText, 'story');
 
     const modal = document.createElement('div');

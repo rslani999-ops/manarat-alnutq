@@ -27,7 +27,8 @@ import {
   getDocs,
   query,
   where,
-  deleteDoc
+  deleteDoc,
+  deleteField
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 import {
   getStorage,
@@ -1274,7 +1275,7 @@ function renderRegister(app) {
       <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
         <input type="checkbox" id="termsCheck" required style="margin-top:4px; width:18px; height:18px;">
         <span style="font-size:12px; line-height:1.5; color:#334155;">
-          أوافق على <a href="#" onclick="event.preventDefault(); showPrivacyPolicy();" style="color:#0284C7; text-decoration:underline;">سياسة الخصوصية</a> و <a href="#" onclick="event.preventDefault(); showTermsOfUse();" style="color:#0284C7; text-decoration:underline;">شروط الاستخدام</a>، وأقر بأن المنصة أداة تعليمية مساعدة ولا تغني عن التشخيص الطبي الرسمي.
+          أوافق على <a href="#" onclick="event.preventDefault(); showPrivacyPolicy();" style="color:#0284C7; text-decoration:underline;">سياسة الخصوصية</a> و <a href="#" onclick="event.preventDefault(); showTermsOfUse();" style="color:#0284C7; text-decoration:underline;">شروط الاستخدام</a>، وأقر بأن المنصة أداة تعليمية مساعدة ولا تغني عن التشخيص الطبي الرسمي، وأوافق على ميثاق السلوك: التواصل داخل المنصة فقط، ويُمنع تبادل أرقام الجوال والبريد الإلكتروني والروابط الخارجية مع أي طرف.
         </span>
       </label>
     </div>
@@ -1316,7 +1317,7 @@ function renderRegister(app) {
     if (!email || !password) return showToast('يرجى ملء جميع الحقول المطلوبة');
     if (!schoolName) return showToast('⚠️ يرجى كتابة اسم المدرسة');
     if (!schoolCity) return showToast('⚠️ يرجى كتابة مدينة المدرسة');
-    if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وسياسة الخصوصية للتسجيل');
+    if (!termsCheck) return showToast('⚠️ يجب الموافقة على شروط الاستخدام وميثاق السلوك: التواصل داخل المنصة فقط، ويُمنع تبادل أرقام الجوال والبريد والروابط الخارجية');
     
     if (role === 'student') {
       if (!parentName || !parentEmail) return showToast('⚠️ يرجى إدخال بيانات ولي الأمر');
@@ -1330,8 +1331,7 @@ function renderRegister(app) {
       const res = await createUserWithEmailAndPassword(auth, email, password);
       
       const userData = {
-        fullName: name || email,
-        email: email,
+        fullName: name || 'مستخدم',
         role: role,
         schoolName: schoolName,
         schoolNameNormalized: normalizeSchoolName(schoolName),
@@ -1340,8 +1340,8 @@ function renderRegister(app) {
         diagnostic: {},
         ageGroup: '',
         parentName: parentName,
-        parentEmail: parentEmail,
-        parentPhone: '',
+        conductAccepted: true,
+        conductAcceptedAt: new Date().toISOString(),
         isApproved: role === 'teacher' ? false : true,
         ...(role === 'teacher' ? { status: 'pending' } : {}),
         termsAccepted: true,
@@ -1358,6 +1358,12 @@ function renderRegister(app) {
       }
 
       await setDoc(doc(db, "users", res.user.uid), userData);
+      await setDoc(doc(db, "users", res.user.uid, "private", "contact"), {
+        email: email,
+        parentEmail: parentEmail || '',
+        parentPhone: '',
+        updatedAt: new Date().toISOString()
+      });
       
       if (role === 'teacher') {
         const approvalLink = `${window.location.origin}/?view=approve-teacher&teacherUid=${res.user.uid}`;
@@ -1488,6 +1494,7 @@ async function renderApproveTeacher(app) {
     }
 
     const teacherData = docSnap.data();
+    try { const priv = await getDoc(doc(db, "users", teacherUid, "private", "contact")); if (priv.exists()) teacherData.email = priv.data().email || teacherData.email; } catch (e) {}
 
     const card = document.createElement('div');
     card.className = 'card';
@@ -1560,6 +1567,22 @@ async function fetchUserData(uid) {
       }
       if (Object.keys(normPatch).length) {
         try { await updateDoc(doc(db, "users", uid), normPatch); } catch (e) { console.error('تعذر ملء الصيغة الموحدة للمدرسة:', e); }
+      }
+      // ترحيل خصوصية ذاتي: نقل بيانات التواصل من مستند المستخدم العام
+      // إلى users/{uid}/private/contact ثم حذفها من العام بعد نجاح النقل.
+      if (uData.email || uData.parentEmail || uData.parentPhone) {
+        try {
+          await setDoc(doc(db, "users", uid, "private", "contact"), {
+            email: uData.email || state.user.email || '',
+            parentEmail: uData.parentEmail || '',
+            parentPhone: uData.parentPhone || '',
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+          await updateDoc(doc(db, "users", uid), {
+            email: deleteField(), parentEmail: deleteField(), parentPhone: deleteField()
+          });
+          delete uData.email; delete uData.parentEmail; delete uData.parentPhone;
+        } catch (e) { console.error('تعذر ترحيل بيانات التواصل الخاصة:', e); }
       }
       if (uData.comprehensive) state.comprehensive = uData.comprehensive;
       
@@ -2327,6 +2350,13 @@ async function loadProfileData(container) {
         </div>
       `;
       container.appendChild(parentCard);
+      getDoc(doc(db, "users", state.user.uid, "private", "contact")).then(priv => {
+        if (priv.exists()) {
+          const d = priv.data();
+          const em = parentCard.querySelector('#profileParentEmail'); if (em && d.parentEmail) em.value = d.parentEmail;
+          const ph = parentCard.querySelector('#profileParentPhone'); if (ph && d.parentPhone) ph.value = d.parentPhone;
+        }
+      }).catch(() => {});
     }
 
     const passwordCard = document.createElement('div');
@@ -2423,9 +2453,10 @@ async function loadProfileData(container) {
         saveParentProfileBtn.disabled = true;
         saveParentProfileBtn.textContent = '⏳ جاري الحفظ...';
         try {
-          await updateDoc(doc(db, "users", state.user.uid), {
-            parentName, parentEmail, parentPhone
-          });
+          await updateDoc(doc(db, "users", state.user.uid), { parentName });
+          await setDoc(doc(db, "users", state.user.uid, "private", "contact"), {
+            email: state.user.email || '', parentEmail, parentPhone, updatedAt: new Date().toISOString()
+          }, { merge: true });
           showToast('✅ تم حفظ بيانات ولي الأمر');
           saveParentProfileBtn.disabled = false;
           saveParentProfileBtn.textContent = '💾 حفظ بيانات ولي الأمر';
@@ -3694,7 +3725,6 @@ async function renderSpeechSessions(app) {
         studentId: state.currentStudent.id,
         teacherId: sessionTeacherId,
         studentName: state.currentStudent.fullName || 'طالب',
-        studentEmail: state.currentStudent.email || '',
         letter: letter, 
         sessionType: sessionType, 
         sessionNumber, 
@@ -3930,8 +3960,7 @@ async function renderSingleSession(app) {
           const qCount = query(collection(db, "sessions"), where("studentId", "==", sess.studentId), where("teacherId", "==", state.user.uid));
           const snapCount = await getDocs(qCount);
           await addDoc(collection(db, "sessions"), {
-            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد',
-            studentEmail: sess.studentEmail || '', letter: sess.letter, sessionType: nextType,
+            studentId: sess.studentId, teacherId: state.user.uid, studentName: sess.studentName || 'غير محدد', letter: sess.letter, sessionType: nextType,
             sessionNumber: snapCount.size + 1, date: new Date().toISOString().split('T')[0],
             duration: sess.duration || '30 دقيقة', goal: getDefaultGoal(sess.letter, nextType),
             tools: sess.tools, method: sess.method, evaluation: 'none', successRate: 0, notes: '', recommendations: '',
@@ -6167,7 +6196,7 @@ async function renderAdminDashboard(app) {
     const roleBadge = u.role === 'admin' ? '<span class="badge" style="background:#FEF3C7; color:#92400E;">👑 مدير عام</span>' : u.role === 'teacher' ? '<span class="badge" style="background:#DBEAFE; color:#1E40AF;">👨‍🏫 معلم</span>' : '<span class="badge" style="background:#D1FAE5; color:#065F46;">🧒 طالب</span>';
     
     const isSelf = u.id === state.user.uid;
-    const isMainAdmin = u.email === 'manarat.alnutq@gmail.com';
+    const isMainAdmin = u.id === state.user.uid && state.user.email === 'manarat.alnutq@gmail.com';
     
     let hasData = false, protectedBadge = '';
     
@@ -6208,7 +6237,7 @@ async function renderAdminDashboard(app) {
             <strong style="font-size:16px;">${u.fullName || 'بدون اسم'}</strong>
             ${roleBadge} ${protectedBadge}
           </div>
-          <div style="font-size:12px; color:#64748B; margin-top:4px;">📧 ${u.email || 'بدون بريد'}</div>
+          <div style="font-size:12px; color:#64748B; margin-top:4px;">📧 ${u.email || 'بريد خاص (يظهر في صفحة الاعتماد)'}</div>
           ${u.schoolName ? `<div style="font-size:12px; color:#0F766E;">🏫 ${u.schoolName}</div>` : ''}
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -6391,7 +6420,6 @@ async function renderSchoolDashboard(app) {
         <div style="padding:10px; border:1px solid #E2E8F0; border-radius:10px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:#F8FAFC;">
           <div>
             <strong>${t.fullName || 'بدون اسم'} ${t.id === state.user.uid ? '(أنت)' : ''}</strong>
-            <div style="font-size:12px; color:#64748B;">${t.email}</div>
             <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">

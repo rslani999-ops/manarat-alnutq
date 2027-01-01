@@ -2,6 +2,7 @@
    دون إظهار بريد الطرفين: الواجهة ترسل معرف الطالب فقط،
    والخادم يقرأ البريد من حساب الطالب ولا يعيده أبدًا. */
 import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { adminGetDoc } from './_firestore-admin.js';
 
 const FIREBASE_JWKS = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const PROJECT = 'manarat-alnutq';
@@ -39,18 +40,24 @@ export default async function handler(req, res) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(200).json({ success: false, message: 'خدمة الإيميل غير مفعلة بعد' });
 
-  // قراءة حساب الطالب بتوكن المعلم نفسه، فتخضع لقواعد Firestore المنشورة
-  const docRes = await fetch(
-    'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),
-    { headers: { Authorization: 'Bearer ' + token } }
-  );
-  if (!docRes.ok) return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
-  const studentDoc = await docRes.json().catch(() => null);
+  // قراءة خادمية بحساب الخدمة: مستند الطالب العام للتحقق من الملكية،
+  // ومستند التواصل الخاص للبريد. الاحتياط الانتقالي بتوكن المعلم يعمل
+  // فقط قبل تفعيل مفتاح الخدمة ويُحذف بعده.
+  let studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId)).catch(() => null);
+  let contactDoc = studentDoc ? await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact').catch(() => null) : null;
+  if (!studentDoc) {
+    const docRes = await fetch(
+      'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),
+      { headers: { Authorization: 'Bearer ' + token } }
+    );
+    if (!docRes.ok) return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
+    studentDoc = await docRes.json().catch(() => null);
+  }
   const ownerTeacher = field(studentDoc, 'teacherId');
   if (ownerTeacher && ownerTeacher !== teacherUid) {
     return res.status(403).json({ success: false, message: 'الطالب ليس من طلابك' });
   }
-  const to = field(studentDoc, 'parentEmail') || field(studentDoc, 'email');
+  const to = field(contactDoc, 'parentEmail') || field(contactDoc, 'email') || field(studentDoc, 'parentEmail') || field(studentDoc, 'email');
   if (!to || !to.includes('@')) {
     return res.status(200).json({ success: false, message: 'لا بريد مسجل في حساب الطالب' });
   }

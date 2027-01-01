@@ -299,6 +299,33 @@ async function injectTeacherFollowUp() {
 const followUpObserver = new MutationObserver(() => injectTeacherFollowUp());
 followUpObserver.observe(document.body, { childList: true, subtree: true });
 
+
+/* حارس الخصوصية: منع تبادل الجوال/البريد/الروابط في الرسائل، وتنبيه الإدارة عند التكرار */
+function contactInfoIn(text) {
+  const t = String(text || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  return /[\w.+-]+@[\w-]+\.[\w.]+/.test(t)
+    || /(https?:\/\/|www\.|wa\.me|t\.me|bit\.ly)/i.test(t)
+    || /(?:\+?966|0)?5\d{8}/.test(t.replace(/[\s-]/g, ''))
+    || /\d{9,}/.test(t.replace(/[\s-]/g, ''));
+}
+async function guardMessage(text, statusEl) {
+  if (!contactInfoIn(text)) return true;
+  statusEl.textContent = '⚠️ لحماية الجميع، التواصل داخل المنصة فقط: لا يمكن إرسال رقم جوال أو بريد إلكتروني أو رابط خارجي.';
+  try {
+    const key = 'contactGuardAttempts';
+    const n = (parseInt(localStorage.getItem(key) || '0', 10) || 0) + 1;
+    localStorage.setItem(key, String(n));
+    if (n >= 2) {
+      await window.addDoc(window.collection(window.db, 'admin_alerts'), {
+        type: 'contact-exchange-attempt', uid: window.state.user.uid,
+        role: window.state.role || '', attempts: n, createdAt: new Date().toISOString(), status: 'new'
+      });
+      localStorage.setItem(key, '0');
+    }
+  } catch (e) {}
+  return false;
+}
+
 /* رسائل ولي الأمر: تعليق أو طلب من صفحة الطالب، وتنبيه ورد من المعلم */
 let parentMsgStudentDone = false, parentMsgTeacherDone = false;
 async function injectParentMessageForm() {
@@ -319,6 +346,7 @@ async function injectParentMessageForm() {
     <h3 style="color:#92400E;margin:0 0 8px 0;">💬 رسالة ولي الأمر للمعلم</h3>
     <p style="font-size:13px;color:#78350F;">اكتب تعليقك أو طلبك وسيصل المعلم تنبيه للرد عليك هنا.</p>
     <textarea id="parentMessageText" rows="3" placeholder="مثال: نرجو التركيز على حرف الراء في المنزل..." style="width:100%;padding:10px;border-radius:10px;border:1px solid #FDE68A;box-sizing:border-box;"></textarea>
+    <label style="display:block;font-size:13px;margin-top:8px;"><input type="checkbox" id="conductCheck"> أوافق على ميثاق السلوك: التواصل داخل المنصة فقط، دون تبادل جوال أو بريد أو روابط خارجية.</label>
     <button id="parentMessageSend" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;margin-top:8px;">إرسال للمعلم</button>
     <div id="parentMessageStatus" style="font-size:13px;margin-top:8px;"></div>
     <div id="parentMessageList" style="margin-top:12px;"></div>`;
@@ -341,6 +369,8 @@ async function injectParentMessageForm() {
     const text = card.querySelector('#parentMessageText').value.trim();
     const status = card.querySelector('#parentMessageStatus');
     if (!text) { status.textContent = 'اكتب الرسالة أولًا'; return; }
+    if (!card.querySelector('#conductCheck').checked) { status.textContent = 'وافق على ميثاق السلوك أولًا'; return; }
+    if (!(await guardMessage(text, status))) return;
     try {
       await window.addDoc(window.collection(window.db, 'parent_messages'), {
         studentId: window.state.user.uid,
@@ -355,21 +385,15 @@ async function injectParentMessageForm() {
       card.querySelector('#parentMessageText').value = '';
       status.textContent = '✅ وصلت رسالتك للمعلم، وسيظهر رده هنا.';
       try {
-        let teacherEmail = '';
-        if (studentData.teacherId) {
-          const tSnap = await window.getDoc(window.doc(window.db, 'users', studentData.teacherId));
-          teacherEmail = tSnap.data()?.email || '';
-        }
-        if (!teacherEmail) teacherEmail = 'manarat.alnutq@gmail.com';
-        if (teacherEmail && window.auth?.currentUser) {
+        if (window.auth?.currentUser) {
           const token = await window.auth.currentUser.getIdToken();
-          const notifyRes = await fetch('https://manarat-alnutq.vercel.app/api/notify-email', {
+          const notifyRes = await fetch(window.location.origin + '/api/notify-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-            body: JSON.stringify({ to: teacherEmail, studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
+            body: JSON.stringify({ studentName: studentData.fullName || '', parentName: studentData.parentName || '', message: text })
           });
           const notifyData = await notifyRes.json().catch(() => ({}));
-          status.textContent += notifyData.success ? ' وتم إرسال إشعار الإيميل للمعلم.' : ' (إشعار الإيميل: ' + (notifyData.message || notifyRes.status) + ')';
+          if (notifyData.success) status.textContent += ' وتم إرسال إشعار الإيميل للمعلم.';
         }
       } catch (e) {}
       loadMine();
@@ -406,6 +430,7 @@ async function injectParentMessagesTeacher() {
       const id = btn.dataset.reply;
       const reply = card.querySelector('#reply_' + id).value.trim();
       if (!reply) return;
+      if (!(await guardMessage(reply, btn))) { btn.textContent = '⚠️ ممنوع تبادل بيانات التواصل'; return; }
       await window.updateDoc(window.doc(window.db, 'parent_messages', id), { reply, status: 'answered', repliedAt: new Date().toISOString() });
       btn.parentElement.innerHTML = `<span style="color:#065F46;">👨‍🏫 ردك: ${reply}</span>`;
     };
@@ -613,6 +638,7 @@ function injectSessionParentEval() {
     const text = card.querySelector('#parentEvalText').value.trim();
     const status = card.querySelector('#parentEvalStatus');
     if (!text && !rating) { status.textContent = 'اختر النجوم أو اكتب التقييم أولًا.'; return; }
+    if (text && !(await guardMessage(text, status))) return;
     try {
       await window.addDoc(window.collection(window.db, 'parent_messages'), {
         studentId: session.studentId || '',
