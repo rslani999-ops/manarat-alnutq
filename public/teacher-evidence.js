@@ -707,3 +707,99 @@ homeworkRatingObserver.observe(document.body, { childList: true, subtree: true }
 injectHomeworkRatingFromLink();
 
 sessionEvalObserver.observe(document.body, { childList: true, subtree: true });
+
+/* تنبيهات الإدارة: محاولات تبادل بيانات التواصل (للمدير العام فقط) */
+let adminAlertsDone = false;
+function escapeAlertHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+async function injectAdminAlerts() {
+  if (adminAlertsDone || window.state?.view !== 'admin-dashboard') return;
+  if (window.state?.user?.email !== 'manarat.alnutq@gmail.com') return;
+  const anchor = document.querySelector('.summary-dashboard');
+  if (!anchor || document.querySelector('#adminAlertsCard')) return;
+  adminAlertsDone = true;
+  let items = [];
+  try {
+    const snap = await window.getDocs(window.collection(window.db, 'admin_alerts'));
+    snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+  } catch (e) { adminAlertsDone = false; return; }
+  items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  // اسم صاحب التنبيه ومدرسته من مستنده العام فقط (بلا بريد/هاتف)
+  const names = {};
+  await Promise.all([...new Set(items.map(a => a.uid).filter(Boolean))].map(async uid => {
+    try {
+      const s = await window.getDoc(window.doc(window.db, 'users', uid));
+      const u = s.data() || {};
+      names[uid] = { fullName: u.fullName || '', schoolName: u.schoolName || '' };
+    } catch (e) {}
+  }));
+  const roleLabel = r => r === 'teacher' ? '👨‍🏫 معلم' : r === 'student' ? '👨‍👩‍👦 ولي أمر/طالب' : escapeAlertHtml(r || 'مستخدم');
+  const typeLabel = t => t === 'contact-exchange-attempt' ? 'محاولة تبادل بيانات تواصل (رقم/بريد/رابط)' : escapeAlertHtml(t || 'تنبيه');
+  const when = iso => {
+    const d = new Date(iso);
+    return isNaN(d) ? escapeAlertHtml(iso || '') : d.toLocaleString('ar-SA', { dateStyle: 'medium', timeStyle: 'short' });
+  };
+  const card = document.createElement('div');
+  card.id = 'adminAlertsCard';
+  card.className = 'card';
+  const renderCard = () => {
+    const newCount = items.filter(a => a.status !== 'handled').length;
+    card.style.cssText = newCount
+      ? 'border:2px solid #DC2626;background:#FEF2F2;margin:15px 0;'
+      : 'border:1px solid #E2E8F0;background:#F8FAFC;margin:15px 0;';
+    card.innerHTML = `<button id="adminAlertsToggle" style="width:100%;background:none;border:none;cursor:pointer;text-align:right;font-family:inherit;padding:0;">
+        <h3 style="color:${newCount ? '#991B1B' : '#64748B'};margin:0;">🚨 تنبيهات الإدارة ${newCount ? '<span style="background:#DC2626;color:white;border-radius:50px;padding:2px 10px;font-size:13px;">' + newCount + ' جديدة</span>' : '<span style="font-size:13px;font-weight:normal;">لا تنبيهات جديدة</span>'} <span id="adminAlertsArrow" style="font-size:14px;">▾</span></h3>
+      </button><div id="adminAlertsBody" style="display:none;margin-top:10px;">` +
+      (items.length ? items.map(a => {
+        const who = names[a.uid] || {};
+        const handled = a.status === 'handled';
+        return `<div style="background:white;border:1px solid ${handled ? '#E2E8F0' : '#FECACA'};border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;${handled ? 'opacity:.65;' : ''}">
+          <div><b>${roleLabel(a.role)}</b>${who.fullName ? ': ' + escapeAlertHtml(who.fullName) : ''}${who.schoolName ? ' — ' + escapeAlertHtml(who.schoolName) : ''}</div>
+          <div style="margin-top:4px;">${typeLabel(a.type)} — عدد المحاولات: ${Number(a.attempts) || '—'}</div>
+          <div style="margin-top:4px;color:#64748B;">🕐 ${when(a.createdAt)}${handled ? ' — ✅ عولج' : ''}</div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            ${handled ? '' : `<button data-handled="${a.id}" class="btn btn-sm" style="background:#059669;color:white;border:none;padding:6px 14px;border-radius:8px;cursor:pointer;">تعليم كمعالَج</button>`}
+            <button data-delete-alert="${a.id}" class="btn btn-sm" style="background:white;color:#DC2626;border:1px solid #FECACA;padding:6px 14px;border-radius:8px;cursor:pointer;">حذف</button>
+          </div>
+        </div>`;
+      }).join('') : '<div style="font-size:13px;color:#64748B;">لا تنبيهات.</div>') + '</div>';
+    card.querySelector('#adminAlertsToggle').onclick = () => {
+      const body = card.querySelector('#adminAlertsBody');
+      const open = body.style.display === 'none';
+      body.style.display = open ? 'block' : 'none';
+      card.querySelector('#adminAlertsArrow').textContent = open ? '▴' : '▾';
+    };
+    card.querySelectorAll('[data-handled]').forEach(btn => {
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await window.updateDoc(window.doc(window.db, 'admin_alerts', btn.dataset.handled),
+            { status: 'handled', handledAt: new Date().toISOString() });
+          const a = items.find(x => x.id === btn.dataset.handled);
+          if (a) a.status = 'handled';
+          const wasOpen = card.querySelector('#adminAlertsBody').style.display !== 'none';
+          renderCard();
+          if (wasOpen) { card.querySelector('#adminAlertsBody').style.display = 'block'; card.querySelector('#adminAlertsArrow').textContent = '▴'; }
+        } catch (e) { btn.disabled = false; btn.textContent = 'تعذر الحفظ'; }
+      };
+    });
+    card.querySelectorAll('[data-delete-alert]').forEach(btn => {
+      btn.onclick = async () => {
+        if (!confirm('حذف هذا التنبيه نهائيًا؟')) return;
+        btn.disabled = true;
+        try {
+          await window.deleteDoc(window.doc(window.db, 'admin_alerts', btn.dataset.deleteAlert));
+          items = items.filter(x => x.id !== btn.dataset.deleteAlert);
+          const wasOpen = card.querySelector('#adminAlertsBody').style.display !== 'none';
+          renderCard();
+          if (wasOpen) { card.querySelector('#adminAlertsBody').style.display = 'block'; card.querySelector('#adminAlertsArrow').textContent = '▴'; }
+        } catch (e) { btn.disabled = false; btn.textContent = 'تعذر الحذف'; }
+      };
+    });
+  };
+  renderCard();
+  anchor.after(card);
+}
+const adminAlertsObserver = new MutationObserver(() => injectAdminAlerts());
+adminAlertsObserver.observe(document.body, { childList: true, subtree: true });
