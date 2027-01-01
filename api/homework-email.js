@@ -40,24 +40,18 @@ export default async function handler(req, res) {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return res.status(200).json({ success: false, message: 'خدمة الإيميل غير مفعلة بعد' });
 
-  // قراءة خادمية بحساب الخدمة: مستند الطالب العام للتحقق من الملكية،
-  // ومستند التواصل الخاص للبريد. الاحتياط الانتقالي بتوكن المعلم يعمل
-  // فقط قبل تفعيل مفتاح الخدمة ويُحذف بعده.
-  let studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId), req.headers['x-vercel-oidc-token']).catch(() => null);
-  let contactDoc = studentDoc ? await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact', req.headers['x-vercel-oidc-token']).catch(() => null) : null;
-  if (!studentDoc) {
-    const docRes = await fetch(
-      'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/users/' + encodeURIComponent(studentId),
-      { headers: { Authorization: 'Bearer ' + token } }
-    );
-    if (!docRes.ok) return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
-    studentDoc = await docRes.json().catch(() => null);
+  // قراءة خادمية عبر WIF فقط: مستند الطالب العام للتحقق من الملكية،
+  // ومستند التواصل الخاص للبريد. لا قراءة بتوكن المعلم ولا بريد في العام.
+  const studentDoc = await adminGetDoc('users/' + encodeURIComponent(studentId), req.headers['x-vercel-oidc-token']).catch(() => null);
+  if (!studentDoc || !studentDoc.fields) {
+    return res.status(403).json({ success: false, message: 'لا صلاحية لقراءة حساب الطالب' });
   }
+  const contactDoc = await adminGetDoc('users/' + encodeURIComponent(studentId) + '/private/contact', req.headers['x-vercel-oidc-token']).catch(() => null);
   const ownerTeacher = field(studentDoc, 'teacherId');
   if (ownerTeacher && ownerTeacher !== teacherUid) {
     return res.status(403).json({ success: false, message: 'الطالب ليس من طلابك' });
   }
-  const to = field(contactDoc, 'parentEmail') || field(contactDoc, 'email') || field(studentDoc, 'parentEmail') || field(studentDoc, 'email');
+  const to = field(contactDoc, 'parentEmail') || field(contactDoc, 'email');
   if (!to || !to.includes('@')) {
     return res.status(200).json({ success: false, message: 'لا بريد مسجل في حساب الطالب' });
   }

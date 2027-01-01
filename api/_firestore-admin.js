@@ -6,8 +6,7 @@
    متغيرات بيئة غير سرية في Vercel (Production + Preview):
    GCP_PROJECT_NUMBER, GCP_WORKLOAD_IDENTITY_POOL_ID,
    GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID, GCP_SERVICE_ACCOUNT_EMAIL.
-   بدونها أو بدون توكن OIDC ترجع الدالة null فيستخدم المستدعي
-   القراءة الانتقالية بتوكن المستخدم (تُحذف بعد إثبات WIF والترحيل). */
+   بدونها أو بدون توكن OIDC ترجع الدالة null فلا قراءة خادمية. */
 
 let cachedToken = null, cachedExp = 0;
 
@@ -73,3 +72,4 @@ export async function adminGetDoc(path, oidcToken) {
   if (!res.ok) throw new Error('Firestore admin read ' + res.status);
   return res.json();
 }
+
