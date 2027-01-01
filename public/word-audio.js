@@ -668,4 +668,8 @@
       if (p && p.catch) p.catch(function(){ speakDynamicFallback(text); });
     } catch(e) { speakDynamicFallback(text); }
   };
+  /* روابط ملفات الصوت المسجلة، لمؤشر استهلاك R2 في لوحة المدير العام (قراءة فقط). */
+  window.MANARAT_AUDIO_FILE_URLS = Array.from(new Set(
+    Object.values(WORD_AUDIO_FILES).concat(Object.values(SITE_AUDIO_FILES))
+  )).map(function(file){ return 'https://pub-8f83fb6338db4c5aac3fd512bef2610f.r2.dev/' + file; });
 })();
