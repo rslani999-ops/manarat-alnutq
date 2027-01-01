@@ -34,7 +34,6 @@ export default async function handler(req, res) {
     if (teacherId) {
       const contact = await adminGetDoc('users/' + encodeURIComponent(teacherId) + '/private/contact', req.headers['x-vercel-oidc-token']);
       to = f(contact, 'email');
-      if (!to) { const tDoc = await adminGetDoc('users/' + encodeURIComponent(teacherId), req.headers['x-vercel-oidc-token']); to = f(tDoc, 'email'); }
     }
   } catch (e) {}
   if (!to) to = 'manarat.alnutq@gmail.com';
