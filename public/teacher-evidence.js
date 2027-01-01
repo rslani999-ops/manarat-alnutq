@@ -416,15 +416,28 @@ async function injectParentMessagesTeacher() {
   card.id = 'parentMessagesCard';
   card.className = 'card';
   card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
-  card.innerHTML = `<h3 style="color:#92400E;margin:0 0 10px 0;">🔔 رسائل أولياء الأمور ${newCount ? '(' + newCount + ' جديدة)' : ''}</h3>` +
+  // إشعار مضغوط بعدد الرسائل الجديدة (قرار ابومعاذ): الرسائل مطوية
+  // حتى يضغط المعلم الإشعار، وبلا رسائل جديدة يظهر بهدوء.
+  card.style.cssText = newCount
+    ? 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;'
+    : 'border:1px solid #E2E8F0;background:#F8FAFC;margin:15px 0;';
+  card.innerHTML = `<button id="parentMsgToggle" style="width:100%;background:none;border:none;cursor:pointer;text-align:right;font-family:inherit;padding:0;">
+      <h3 style="color:${newCount ? '#92400E' : '#64748B'};margin:0;">🔔 رسائل أولياء الأمور ${newCount ? '<span style="background:#DC2626;color:white;border-radius:50px;padding:2px 10px;font-size:13px;">' + newCount + ' جديدة</span>' : '<span style="font-size:13px;font-weight:normal;">لا رسائل جديدة</span>'} <span id="parentMsgArrow" style="font-size:14px;">▾</span></h3>
+    </button><div id="parentMsgBody" style="display:none;margin-top:10px;">` +
     (items.length ? items.slice(0, 10).map(m => `
       <div style="background:white;border:1px solid #FDE68A;border-radius:10px;padding:10px;margin-bottom:8px;font-size:13px;">
         <div><b>${m.studentName || 'طالب'}</b>${m.parentName ? ' — ولي الأمر: ' + m.parentName : ''}</div>
         <div style="margin-top:4px;">💬 ${m.message}</div>
         ${m.reply ? `<div style="margin-top:6px;color:#065F46;">👨‍🏫 ردك: ${m.reply}</div>` :
         `<div style="display:flex;gap:6px;margin-top:8px;"><input id="reply_${m.id}" type="text" placeholder="اكتب ردك لولي الأمر" style="flex:1;padding:8px;border-radius:8px;border:1px solid #FDE68A;"><button data-reply="${m.id}" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;">رد</button></div>`}
-      </div>`).join('') : '<div style="font-size:13px;color:#78350F;">لا توجد رسائل بعد.</div>');
+      </div>`).join('') : '<div style="font-size:13px;color:#78350F;">لا توجد رسائل بعد.</div>') + '</div>';
   anchor.closest('.card')?.after(card) || anchor.after(card);
+  card.querySelector('#parentMsgToggle').onclick = () => {
+    const body = card.querySelector('#parentMsgBody');
+    const open = body.style.display === 'none';
+    body.style.display = open ? 'block' : 'none';
+    card.querySelector('#parentMsgArrow').textContent = open ? '▴' : '▾';
+  };
   card.querySelectorAll('[data-reply]').forEach(btn => {
     btn.onclick = async () => {
       const id = btn.dataset.reply;

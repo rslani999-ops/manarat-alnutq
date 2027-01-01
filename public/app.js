@@ -6402,6 +6402,16 @@ async function renderSchoolDashboard(app) {
         where("role", "==", "student"), where("teacherId", "==", t.id)));
       if (stuSnap) stuSnap.forEach(addStudent);
     }
+    // بريد المعلم يظهر لمدير مدرسته (قرار ابومعاذ): يُقرأ من المستند
+    // الخاص للمعلم وحده، وبريد الطالب/ولي الأمر يبقى محميًا لا يُقرأ هنا.
+    for (const t of schoolTeachers) {
+      if (!t.email) {
+        try {
+          const cSnap = await getDoc(doc(db, "users", t.id, "private", "contact"));
+          if (cSnap.exists()) t.email = cSnap.data().email || '';
+        } catch (e) { /* القواعد قبل النشر قد ترفض؛ يبقى الاسم ظاهرًا */ }
+      }
+    }
     schoolStudents = [...studentById.values()].filter(st =>
       schoolTeachers.some(t => t.id === st.teacherId) ||
       sameSchool(st.schoolName, st.schoolCity, state.managedSchool, managerCity));
@@ -6421,6 +6431,7 @@ async function renderSchoolDashboard(app) {
           <div>
             <strong>${t.fullName || 'بدون اسم'} ${t.id === state.user.uid ? '(أنت)' : ''}</strong>
             <div style="font-size:11px; color:#0F766E;">🏫 ${t.schoolName ? t.schoolName + (t.schoolCity ? ' — ' + t.schoolCity : '') : 'لم يسجل مدرسة'}</div>
+            ${t.email ? `<div style="font-size:12px; color:#64748B;" dir="ltr">📧 ${t.email}</div>` : ''}
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary view-teacher-sessions" data-id="${t.id}" data-name="${t.fullName}" style="border-radius:50px; padding:4px 12px;">📅 جلساته</button>
