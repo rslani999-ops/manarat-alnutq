@@ -73,3 +73,36 @@ export async function adminGetDoc(path, oidcToken) {
   if (!res.ok) throw new Error('Firestore admin read ' + res.status);
   return res.json();
 }
+
+const FS_BASE = 'https://firestore.googleapis.com/v1/projects/manarat-alnutq/databases/(default)/documents/';
+
+export async function adminListDocs(collection, oidcToken) {
+  const token = await adminAccessToken(oidcToken);
+  if (!token) return null;
+  const docs = [];
+  let pageToken = '';
+  do {
+    const url = FS_BASE + collection + '?pageSize=300' + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error('Firestore admin list ' + res.status);
+    const data = await res.json();
+    for (const d of data.documents || []) docs.push(d);
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+  return docs;
+}
+
+// كتابة حقول محددة فقط (updateMask): الحقول في القناع وغير الموجودة
+// في fields تُحذف من المستند، وبقية الحقول لا تُمس.
+export async function adminPatchDoc(path, fields, maskPaths, oidcToken) {
+  const token = await adminAccessToken(oidcToken);
+  if (!token) return null;
+  const mask = maskPaths.map(p => 'updateMask.fieldPaths=' + encodeURIComponent(p)).join('&');
+  const res = await fetch(FS_BASE + path + '?' + mask, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields })
+  });
+  if (!res.ok) throw new Error('Firestore admin patch ' + path + ' ' + res.status);
+  return res.json();
+}
