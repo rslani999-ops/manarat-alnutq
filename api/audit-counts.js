@@ -83,7 +83,7 @@ export default async function handler(req, res) {
         accountEmailDomain: domainCategory(email),
         parentEqualsAccount: !!parentEmail && parentEmail === email,
         dest: parentEmail
-          ? (validEmail(parentEmail) ? (domainCategory(parentEmail) === 'example' ? 'destExample' : 'destParent') : 'destInvalidParent')
+          ? (validEmail(parentEmail) ? (domainCategory(parentEmail) === 'example' ? 'destExample' : 'destParent') : (parentEmail.includes('@') ? 'destInvalidParentWithAt' : 'destInvalidParentNoAt'))
           : (email ? (validEmail(email) ? (domainCategory(email) === 'example' ? 'destExample' : 'destAccount') : 'destInvalidAccount') : 'destNone'),
         parentPresent: !!parentEmail,
         studentId: d.name.split('/').pop(),
