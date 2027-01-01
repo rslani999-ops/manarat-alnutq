@@ -573,19 +573,28 @@ function injectSessionParentEval() {
   card.style.cssText = 'border:2px solid #F59E0B;background:#FFFBEB;margin:15px 0;';
   card.innerHTML = `
     <h3 style="color:#92400E;margin:0 0 8px 0;">👨‍👩‍👧 تقييم ولي الأمر للطالب في هذه الجلسة</h3>
-    <div id="parentEvalStars" style="font-size:30px;cursor:pointer;letter-spacing:6px;">☆☆☆☆☆</div>
+    <div id="parentEvalStars" style="display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:4px;"></div>
     <textarea id="parentEvalText" rows="2" placeholder="اكتب تقييمك أو ملاحظتك على أداء الطالب في هذه الجلسة..." style="width:100%;padding:10px;border-radius:10px;border:1px solid #FDE68A;margin-top:8px;"></textarea>
     <button id="parentEvalSave" class="btn btn-sm" style="background:#F59E0B;color:white;border:none;padding:10px 20px;border-radius:10px;cursor:pointer;margin-top:8px;">حفظ تقييم ولي الأمر</button>
     <div id="parentEvalStatus" style="font-size:13px;margin-top:8px;"></div>`;
   const app = document.querySelector('#app') || document.body;
   app.appendChild(card);
   const starsEl = card.querySelector('#parentEvalStars');
-  starsEl.onclick = (e) => {
-    const rect = starsEl.getBoundingClientRect();
-    const pos = (e.clientX - rect.left) / rect.width;
-    rating = Math.max(1, Math.min(5, Math.ceil((1 - pos) * 5)));
-    starsEl.textContent = '★'.repeat(rating) + '☆'.repeat(5 - rating);
-  };
+  const starBtns = [];
+  for (let v = 1; v <= 5; v++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.value = String(v);
+    b.setAttribute('aria-label', v + ' من 5 نجوم');
+    b.textContent = '☆';
+    b.style.cssText = 'font-size:34px;line-height:1;background:none;border:none;cursor:pointer;color:#D97706;padding:4px 6px;';
+    b.onclick = () => {
+      rating = v;
+      starBtns.forEach(x => { x.textContent = Number(x.dataset.value) <= rating ? '★' : '☆'; });
+    };
+    starBtns.push(b);
+    starsEl.appendChild(b);
+  }
   card.querySelector('#parentEvalSave').onclick = async () => {
     const text = card.querySelector('#parentEvalText').value.trim();
     const status = card.querySelector('#parentEvalStatus');
