@@ -1624,12 +1624,22 @@ async function fetchTeacherStudents() {
       const snapMine = await getDocs(qMine);
       snapMine.forEach(d => myStudents.push({ id: d.id, ...d.data() }));
 
-      const qFree = query(collection(db, "users"), where("role", "==", "student"), where("teacherId", "==", null));
-      const snapFree = await getDocs(qFree);
-      const allFree = [];
-      snapFree.forEach(d => allFree.push({ id: d.id, ...d.data() }));
-      // طلاب كل مدرسة لا يظهرون لمدرسة أخرى؛ المرتبطون بمعلم أصلًا لا يتأثرون
-      freeStudents.push(...filterFreeStudentsForTeacher(allFree, state.schoolName, false, state.schoolCity));
+      // الطلاب المتاحون من مدرسة المعلم فقط، وفشل هذا الاستعلام وحده
+      // لا يعطّل قائمة طلاب المعلم المضافين
+      try {
+        const freeConstraints = [where("role", "==", "student"), where("teacherId", "==", null)];
+        const mySchoolNorm = normalizeSchoolName(state.schoolName || '');
+        if (mySchoolNorm) freeConstraints.push(where("schoolNameNormalized", "==", mySchoolNorm));
+        const qFree = query(collection(db, "users"), ...freeConstraints);
+        const snapFree = await getDocs(qFree);
+        const allFree = [];
+        snapFree.forEach(d => allFree.push({ id: d.id, ...d.data() }));
+        // طلاب كل مدرسة لا يظهرون لمدرسة أخرى؛ المرتبطون بمعلم أصلًا لا يتأثرون
+        freeStudents.push(...filterFreeStudentsForTeacher(allFree, state.schoolName, false, state.schoolCity));
+      } catch (e) {
+        console.error('خطأ في تحميل الطلاب المتاحين:', e);
+        showToast('⚠️ تعذر تحميل الطلاب المتاحين للإضافة: ' + (e.message || e.code || ''));
+      }
     }
     state.myStudents = myStudents;
     state.freeStudents = freeStudents;
