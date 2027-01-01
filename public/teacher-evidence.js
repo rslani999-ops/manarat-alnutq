@@ -262,7 +262,7 @@ async function injectTeacherFollowUp() {
         ${students.map(s => `<option value="${s.id}">${s.fullName || 'طالب'}</option>`).join('')}
       </select>
       <input id="parentReportNote" type="text" placeholder="تعليق أو طلب لولي الأمر (اختياري)" style="padding:10px;border-radius:10px;border:1px solid #BAE6FD;flex:1;min-width:200px;">
-      <button id="parentReportBtn" class="btn btn-sm" style="background:#25D366;color:white;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">📱 تقرير ولي الأمر واتساب</button>
+      <button id="parentReportBtn" class="btn btn-sm" style="background:#0891B2;color:white;border:none;padding:10px 16px;border-radius:10px;cursor:pointer;">📧 إرسال التقرير لبريد الطالب</button>
     </div>`;
   anchor.closest('.card')?.after(card) || anchor.after(card);
 
@@ -279,7 +279,21 @@ async function injectTeacherFollowUp() {
       (last?.recommendations ? `توصية المتابعة المنزلية: ${last.recommendations}\n` : '') +
       (card.querySelector('#parentReportNote').value.trim() ? `تعليق المعلم: ${card.querySelector('#parentReportNote').value.trim()}\n` : '') +
       `شكرًا لتعاونكم في تدريب ابنكم في المنزل.`;
-    window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+    const btn = card.querySelector('#parentReportBtn');
+    btn.disabled = true;
+    (async () => {
+      try {
+        const token = await window.auth.currentUser.getIdToken();
+        const res = await fetch(window.location.origin + '/api/homework-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ studentId: id, studentName: student?.fullName || '', kind: 'report', message: text })
+        });
+        const data = await res.json().catch(() => ({}));
+        btn.textContent = data.success ? '✅ أُرسل التقرير لبريد الطالب' : '⚠️ ' + (data.message || 'تعذر الإرسال');
+      } catch (e) { btn.textContent = '⚠️ تعذر الإرسال، حاول مرة أخرى'; }
+      btn.disabled = false;
+    })();
   };
 }
 const followUpObserver = new MutationObserver(() => injectTeacherFollowUp());
