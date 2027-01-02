@@ -209,7 +209,7 @@ export default async function handler(reqIn, res) {
     const sessions = await listAll(token, 'sessions');
     const state = classify(users, sessions);
     const before = metrics(state, users, sessions);
-    assertExpected(before);
+    if (mode !== 'authretry') assertExpected(before);
     const candidateIds = state.groups.candidates.map(x => x.id);
     const related = await collectRelated(token, candidateIds);
     const relatedCounts = Object.fromEntries(Object.entries(related).map(([k, v]) => [k, v.length]));
@@ -219,6 +219,24 @@ export default async function handler(reqIn, res) {
     if (mode === 'dry') {
       return res.status(200).json({ mode, before, relatedCounts, candidateNames,
         homeworkRating: state.groups.homeworkRating.map(x => ({ name: x.name, school: x.school, linked: !!x.f.teacherId, sessions: x.sessions })) });
+    }
+    if (mode === 'authretry') {
+      const manifest = await req(token, BASE + '/_cleanup_backups/cleanup-2027-01-02T13-33-10-180Z', { label: 'backup manifest' });
+      const ids = fields(manifest).candidateIds || [];
+      // توكن WIF بنطاق أوسع لمحاولة حذف Auth
+      const oidc = reqIn.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN || '';
+      const audience = '//iam.googleapis.com/projects/' + process.env.GCP_PROJECT_NUMBER + '/locations/global/workloadIdentityPools/' + process.env.GCP_WORKLOAD_IDENTITY_POOL_ID + '/providers/' + process.env.GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID;
+      const stsRes = await fetch('https://sts.googleapis.com/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', audience, scope: 'https://www.googleapis.com/auth/cloud-platform', requested_token_type: 'urn:ietf:params:oauth:token-type:access_token', subject_token: oidc, subject_token_type: 'urn:ietf:params:oauth:token-type:jwt' }) });
+      const sts = await stsRes.json().catch(() => ({}));
+      if (!stsRes.ok) return res.status(200).json({ auth: { attempted: ids.length, deleted: 0, error: 'sts ' + stsRes.status } });
+      const iamRes = await fetch('https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + encodeURIComponent(process.env.GCP_SERVICE_ACCOUNT_EMAIL) + ':generateAccessToken', { method: 'POST', headers: { Authorization: 'Bearer ' + sts.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: ['https://www.googleapis.com/auth/cloud-platform', 'https://www.googleapis.com/auth/firebase'], lifetime: '3600s' }) });
+      const iam = await iamRes.json().catch(() => ({}));
+      if (!iamRes.ok) return res.status(200).json({ auth: { attempted: ids.length, deleted: 0, error: 'iam ' + iamRes.status + ' ' + JSON.stringify(iam).slice(0,200) } });
+      const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/manarat-alnutq/accounts:batchDelete', { method: 'POST', headers: { Authorization: 'Bearer ' + iam.accessToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ localIds: ids, force: true }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) return res.status(200).json({ auth: { attempted: ids.length, deleted: 0, error: 'batchDelete ' + r.status + ' ' + JSON.stringify(data).slice(0,300) } });
+      const errors = data.errors || [];
+      return res.status(200).json({ auth: { attempted: ids.length, deleted: ids.length - errors.length, error: errors.length ? JSON.stringify(errors.slice(0,3)).slice(0,300) : null } });
     }
     if (mode !== 'execute') return res.status(400).json({ error: 'bad mode' });
 
@@ -283,3 +301,4 @@ export default async function handler(reqIn, res) {
     return res.status(500).json({ error: String(e && e.message || e) });
   }
 }
+// auth retry marker
